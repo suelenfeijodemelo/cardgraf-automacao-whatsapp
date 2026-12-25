@@ -1,0 +1,40 @@
+# Acesso público RECOMENDADO ao painel: Cloudflare Tunnel + Access.
+# Guia passo a passo (cliques na conta da dona): docs/ACESSO-PUBLICO-SEGURO.md
+#
+# Uso (na pasta vps/, depois de criar o túnel e a política Access):
+#   docker compose -f compose.yaml -f compose.cloudflare.yaml up -d
+#
+# Pré-requisitos:
+#   1. Domínio/subdomínio na conta Cloudflare da dona (ex.:
+#      painel.seu-dominio.com.br) com hostname público do túnel
+#      apontando para http://painel-web:80 (serviço e porta INTERNOS
+#      do Docker — nunca localhost, que dentro deste container é ele
+#      mesmo, e nunca WAHA/n8n/banco).
+#   2. Cloudflare Access (Zero Trust) com política Allow só para o
+#      e-mail da dona, criada ANTES de publicar o hostname.
+#   3. CLOUDFLARE_TUNNEL_TOKEN no .env da VPS (token do túnel, tratado
+#      como senha: só no .env com permissão 600, nunca no repositório,
+#      nunca no chat) e PAINEL_COOKIE_SECURE=true.
+#
+# O cloudflared só faz conexão DE SAÍDA para a Cloudflare: nenhuma
+# porta nova abre na VPS (80/443 continuam fechadas no firewall).
+# WAHA (3000), n8n (5678) e banco continuam só em 127.0.0.1/rede
+# interna — o túnel conhece apenas o painel-web.
+# Alternativa existente: compose.publico.yaml (Caddy + subdomínio).
+# Não use os dois caminhos públicos ao mesmo tempo para o mesmo nome.
+services:
+  cloudflared:
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2025.11.1}
+    container_name: cardgraf-cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      # O token entra pelo .env; o compose recusa subir sem ele
+      # (falha fechada, com a causa nomeada).
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:?defina CLOUDFLARE_TUNNEL_TOKEN no .env}
+    depends_on:
+      - painel-web
+    # Mesma rede do painel-web para resolver http://painel-web:80.
+    # Sem porta publicada: nada escuta na internet por este serviço.
+    networks:
+      - app

@@ -1,0 +1,205 @@
+{
+  "name": "CardGraf — Prospecção WAHA (VPS, seg–sáb 9h, até 15)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "agendamento1",
+      "name": "Diariamente às 9h (Recife)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        180
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "manual1",
+      "name": "Executar manualmente",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// CardGraf SG — prospecção controlada (máx. 15 por execução manual)\n// Lê lojas \"Não contatado\" do sistema de gestão, envia pelo WAHA local\n// e só marca \"Mensagem enviada\" DEPOIS que o WAHA aceita o envio.\n// Segredos vêm do .env do notebook (nunca ficam neste workflow).\n\nconst env = $env; // no n8n é $env, não process.env\nconst GESTAO = (env.GESTAO_URL || 'https://cardgraf-gestao-dev.cardgraf-sg.workers.dev').replace(/\\/$/, '');\nconst WAHA = (env.WAHA_URL || 'http://waha:3000').replace(/\\/$/, '');\nconst SESSAO = env.WAHA_SESSION || 'default';\nlet LIMITE = Math.min(15, Math.max(1, Number(env.LIMITE_POR_EXECUCAO || 15)));\nlet SIMULACAO = String(env.SIMULACAO || 'true').toLowerCase() !== 'false';\nconst INTERVALO_MIN_S = Math.max(30, Number(env.INTERVALO_MIN_SEGUNDOS || 60));\nconst INTERVALO_MAX_S = Math.max(INTERVALO_MIN_S, Number(env.INTERVALO_MAX_SEGUNDOS || 120));\nconst ADICIONAR_SAIR = String(env.ADICIONAR_OPCAO_SAIR || 'true').toLowerCase() !== 'false';\n\nfor (const nome of ['GESTAO_USUARIO','GESTAO_SENHA','WAHA_API_KEY']) {\n  if (!env[nome]) throw new Error(`Falta ${nome} no .env da VPS. Rode ./instalar-vps.sh de novo e preencha.`);\n}\n\n\n// SHA-256 mínimo (sandbox do Code não garante módulos): assina o estado\n// do loop Wait->Code para ninguém forjar uma volta pelo webhook.\nfunction sha256Hex(texto) {\n  const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  let h=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const bytes=[]; const utf8=unescape(encodeURIComponent(texto));\n  for(let i=0;i<utf8.length;i++) bytes.push(utf8.charCodeAt(i));\n  const bits=bytes.length*8; bytes.push(0x80);\n  while(bytes.length%64!==56) bytes.push(0);\n  for(let i=7;i>=0;i--) bytes.push(Math.floor(bits/Math.pow(2,i*8))%256);\n  const rr=(x,n)=>((x>>>n)|(x<<(32-n)))>>>0;\n  for(let b=0;b<bytes.length;b+=64){\n    const w=new Array(64);\n    for(let i=0;i<16;i++) w[i]=((bytes[b+i*4]<<24)|(bytes[b+i*4+1]<<16)|(bytes[b+i*4+2]<<8)|bytes[b+i*4+3])>>>0;\n    for(let i=16;i<64;i++){const s0=(rr(w[i-15],7)^rr(w[i-15],18)^(w[i-15]>>>3))>>>0;const s1=(rr(w[i-2],17)^rr(w[i-2],19)^(w[i-2]>>>10))>>>0;w[i]=(w[i-16]+s0+w[i-7]+s1)>>>0;}\n    let [a,bb,c,d,e,f,g,hh]=h;\n    for(let i=0;i<64;i++){const S1=(rr(e,6)^rr(e,11)^rr(e,25))>>>0;const ch=((e&f)^(~e&g))>>>0;const t1=(hh+S1+ch+K[i]+w[i])>>>0;const S0=(rr(a,2)^rr(a,13)^rr(a,22))>>>0;const mj=((a&bb)^(a&c)^(bb&c))>>>0;const t2=(S0+mj)>>>0;hh=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=bb;bb=a;a=(t1+t2)>>>0;}\n    h=[(h[0]+a)>>>0,(h[1]+bb)>>>0,(h[2]+c)>>>0,(h[3]+d)>>>0,(h[4]+e)>>>0,(h[5]+f)>>>0,(h[6]+g)>>>0,(h[7]+hh)>>>0];\n  }\n  return h.map(x=>x.toString(16).padStart(8,'0')).join('');\n}\n\nconst inicioVoltaMs = Date.now();\nconst hojeRecife = () => new Intl.DateTimeFormat('en-CA', {timeZone:'America/Recife'}).format(new Date());\nconst horaRecife = () => Number(new Intl.DateTimeFormat('en-GB', {timeZone:'America/Recife', hour:'2-digit', hourCycle:'h23'}).format(new Date()));\nconst diaRecife = () => new Intl.DateTimeFormat('en-US', {timeZone:'America/Recife', weekday:'short'}).format(new Date());\n// Janela de envio (espelho de painel/api/lib/datas.js): dias 0=dom..6=sáb\n// + horas inteiras America/Recife. Sem painel vale o padrão seg–sáb\n// 8h–18h em simulação (falha fechada); janela inválida do painel também\n// cai no padrão, nunca abre o envio sozinha.\nconst JANELA_PADRAO = {diasSemana:[1,2,3,4,5,6], horaInicio:8, horaFim:18};\nconst NUMERO_DIA = {Sun:0, Mon:1, Tue:2, Wed:3, Thu:4, Fri:5, Sat:6};\nconst NOMES_DIA = ['dom','seg','ter','qua','qui','sex','sáb'];\nfunction janelaValida(v) {\n  if (!v || !Array.isArray(v.diasSemana) || !v.diasSemana.length) return null;\n  const dias = [...new Set(v.diasSemana)];\n  if (dias.some(x => !Number.isInteger(x) || x < 0 || x > 6)) return null;\n  if (!Number.isInteger(v.horaInicio) || v.horaInicio < 0 || v.horaInicio > 23) return null;\n  if (!Number.isInteger(v.horaFim) || v.horaFim < 1 || v.horaFim > 24) return null;\n  if (v.horaInicio >= v.horaFim) return null;\n  return {diasSemana:dias.sort((a,b)=>a-b), horaInicio:v.horaInicio, horaFim:v.horaFim};\n}\nfunction dentroDaJanelaAgora(j) {\n  const h = horaRecife();\n  return j.diasSemana.includes(NUMERO_DIA[diaRecife()]) && h >= j.horaInicio && h < j.horaFim;\n}\nfunction descreverJanela(j) {\n  const dias = j.diasSemana;\n  const sequencia = dias.length > 2 && dias.every((x,i) => i === 0 || x === dias[i-1]+1);\n  const texto = sequencia ? NOMES_DIA[dias[0]] + '–' + NOMES_DIA[dias[dias.length-1]]\n    : dias.map(x => NOMES_DIA[x]).join(', ');\n  return texto + ', ' + j.horaInicio + 'h–' + j.horaFim + 'h';\n}\n\nasync function req(opcoes) {\n  return await this.helpers.httpRequest({json:true, returnFullResponse:true, ignoreHttpStatusErrors:true, timeout:30000, ...opcoes});\n}\n// helpers.httpRequest precisa do `this` do n8n:\nconst http = (opcoes) => req.call(this, opcoes);\n\n// --- Painel de gerenciamento (config viva + histórico) ---\n// O painel guarda modo/pausa/agendamento/mensagem padrão. Se ele estiver\n// fora do ar, valem as variáveis do .env — que o instalador deixa em\n// SIMULACAO=true, ou seja, falha fechada: sem painel, nada é enviado.\nconst PAINEL = (env.PAINEL_URL || 'http://painel-api:8080').replace(/\\/$/, '');\nconst entrada = $input.first()?.json || {};\n// Loop sem pausa dentro do Code (erro 11, estreia 21/12/2026): cada volta\n// envia no máximo 1 loja e devolve pausaSegundos; quem espera é o nó Wait,\n// fora do limite de 60s da task do Code. O estado da volta é assinado com\n// segredo do .env — volta forjada pelo webhook é recusada.\nconst segredoLoop = env.PAINEL_TOKEN || env.WAHA_API_KEY || '';\nfunction assinarEstado(e) {\n  return sha256Hex(segredoLoop + '|' + JSON.stringify([e.v,e.origem,e.limiteExecucao,e.enviadasExecucao,e.processadosIds,e.voltas]));\n}\nfunction estadoValido(e) {\n  return !!e && e.v === 1 && ['painel','agendamento','manual'].includes(e.origem) &&\n    Number.isInteger(e.limiteExecucao) && e.limiteExecucao >= 1 && e.limiteExecucao <= 15 &&\n    Number.isInteger(e.enviadasExecucao) && e.enviadasExecucao >= 0 && e.enviadasExecucao <= e.limiteExecucao &&\n    Array.isArray(e.processadosIds) && e.processadosIds.length <= 500 &&\n    Number.isInteger(e.voltas) && e.voltas >= 0 && e.voltas <= 200 &&\n    !!segredoLoop && e.assinatura === assinarEstado(e);\n}\nconst estadoLoop = entrada.estadoLoop ? (estadoValido(entrada.estadoLoop) ? entrada.estadoLoop : null) : null;\nconst estadoLoopInvalido = !!entrada.estadoLoop && !estadoLoop;\nconst viaWebhook = !estadoLoop && !!(entrada.headers || entrada.body?.origem);\nconst viaAgendamento = !estadoLoop && !!entrada.timestamp && !viaWebhook;\nconst origem = estadoLoop ? estadoLoop.origem\n  : (viaWebhook ? 'painel' : (viaAgendamento ? 'agendamento' : 'manual'));\nlet limiteExecucao = estadoLoop ? estadoLoop.limiteExecucao : LIMITE;\nlet mensagemPadrao = '';\nlet anexoMensagem = null; // imagem/PDF do painel, vai com o texto de legenda\nlet pausado = false;\nlet agendamentoAtivo = false;\nlet painelOk = false;\nlet restantesHoje = 15; // limite GLOBAL (prospecção + promoções)\nlet campanhaPausadaPorSair = false;\nlet janelaEnvio = JANELA_PADRAO; // painel sobrescreve; sem painel, padrão\n\n// Fila idempotente/limite global no painel (fases 1/2): reservar antes\n// de enviar, transicionar conforme WAHA/gestão respondem. Sem painel\n// não há reserva: envio real é recusado (falha fechada).\nasync function painelPost(caminho, body) {\n  const r = await http({method:'POST', url:`${PAINEL}${caminho}`,\n    headers:{'Content-Type':'application/json',\n      'x-painel-token': env.PAINEL_TOKEN || ''}, body});\n  return r;\n}\n\nasync function registrarVolta(payload) {\n  try {\n    await http({method:'POST', url:`${PAINEL}/api/interno/execucao`,\n      headers:{'Content-Type':'application/json', 'x-painel-token': env.PAINEL_TOKEN || ''},\n      body:{origem, ...payload}});\n  } catch (e) { /* histórico é importante, mas não pode derrubar o envio */ }\n}\nasync function registrar(payload) {\n  const final = {...payload, continuar:false,\n    enviadasNaExecucao:(estadoLoop?.enviadasExecucao || 0) + (payload.enviadas || 0)};\n  await registrarVolta(final);\n  return [{json: final}];\n}\nif (estadoLoopInvalido) {\n  return await registrar({ok:false, simulacao:false, enviadas:0,\n    motivo:'Estado do loop inválido/forjado: volta recusada, nada foi enviado.'});\n}\n\nif (viaWebhook && (!env.PAINEL_TOKEN || entrada.headers?.['x-painel-token'] !== env.PAINEL_TOKEN)) {\n  return await registrar({ok:false, motivo:'Execução pelo painel recusada: token interno inválido. Nada foi enviado.'});\n}\ntry {\n  const cfg = await http({method:'GET', url:`${PAINEL}/api/interno/config`,\n    headers:{'x-painel-token': env.PAINEL_TOKEN || ''}});\n  if (cfg.statusCode === 200 && cfg.body) {\n    painelOk = true;\n    SIMULACAO = cfg.body.simulacao !== false;\n    LIMITE = Math.min(15, Math.max(1, Number(cfg.body.limite || 15)));\n    limiteExecucao = Math.min(limiteExecucao, LIMITE);\n    pausado = !!cfg.body.pausado;\n    agendamentoAtivo = !!cfg.body.agendamentoAtivo;\n    mensagemPadrao = String(cfg.body.mensagemPadrao || '').trim();\n    anexoMensagem = (cfg.body.anexoMensagem && cfg.body.anexoMensagem.base64)\n      ? cfg.body.anexoMensagem : null;\n    restantesHoje = Number(cfg.body.limiteGlobal?.restantesHoje ?? 15);\n    campanhaPausadaPorSair = !!cfg.body.campanhaPausadaPorSair;\n    janelaEnvio = janelaValida(cfg.body.janelaEnvio) || JANELA_PADRAO;\n    LIMITE = Math.min(LIMITE, Math.max(0, restantesHoje),\n      Math.max(0, limiteExecucao - (estadoLoop?.enviadasExecucao || 0)));\n  }\n} catch (e) { /* sem painel: fica o .env (simulação) */ }\n\nif (!estadoLoop && viaAgendamento && painelOk && !agendamentoAtivo) {\n  return await registrar({ok:true, simulacao:SIMULACAO, enviadas:0,\n    motivo:'Agendamento desligado no painel: execução das 9h ignorada.'});\n}\nif (!estadoLoop && viaAgendamento && !dentroDaJanelaAgora(janelaEnvio)) {\n  return await registrar({ok:true, simulacao:SIMULACAO, enviadas:0,\n    motivo:'Agendamento das 9h fora da janela de envio (' + descreverJanela(janelaEnvio) + ', America/Recife): execução ignorada. Ajuste a janela no painel se quiser enviar às 9h.'});\n}\nif (!SIMULACAO && !painelOk) {\n  return await registrar({ok:false, simulacao:false, enviadas:0,\n    motivo:'Painel fora do ar: sem reserva no limite global/fila, nenhum envio real sai (falha fechada). Confira o painel-api.'});\n}\nif (!SIMULACAO && campanhaPausadaPorSair) {\n  return await registrar({ok:true, simulacao:false, enviadas:0,\n    motivo:'Campanha pausada automaticamente por reação negativa (SAIR). Retome manualmente no painel.'});\n}\nif (!SIMULACAO && LIMITE <= 0) {\n  return await registrar({ok:true, simulacao:false, enviadas:0,\n    motivo:'Limite global de 15 envios/dia (prospecção + promoções) já atingido hoje.'});\n}\nif (pausado && !SIMULACAO) {\n  return await registrar({ok:true, simulacao:false, enviadas:0,\n    motivo:'Automação pausada no painel: nada foi enviado.'});\n}\n\n\nfunction telefoneValido(bruto) {\n  let d = String(bruto || '').replace(/\\D/g, '');\n  if (d.length === 10 || d.length === 11) d = '55' + d;\n  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) return d;\n  return '';\n}\n\n// Trava da janela de envio configurada no painel (padrão seg–sáb,\n// 8h–18h Recife). Fora dela, envio real só roda com\n// PERMITIR_FORA_HORARIO=true no .env (escape manual; o agendamento\n// das 9h respeita a janela de qualquer forma, acima).\nif (!SIMULACAO && String(env.PERMITIR_FORA_HORARIO || 'false').toLowerCase() !== 'true') {\n  if (!dentroDaJanelaAgora(janelaEnvio)) {\n    return await registrar({ok:false, simulacao:false, enviadas:0, motivo:'Fora da janela de envio (' + descreverJanela(janelaEnvio) + ', America/Recife). Nada foi enviado. Ajuste a janela no painel ou, só para teste manual, mude PERMITIR_FORA_HORARIO=true no .env e reinicie o n8n.'});\n  }\n}\n\n// 1) Login no sistema de gestão (cookie de sessão)\nconst login = await http({method:'POST', url:`${GESTAO}/api/auth/login`,\n  headers:{'Content-Type':'application/json'},\n  body:{usuario: env.GESTAO_USUARIO, senha: env.GESTAO_SENHA}});\nif (login.statusCode !== 200) {\n  throw new Error(`Login no sistema de gestão falhou (HTTP ${login.statusCode}). Confira GESTAO_USUARIO/GESTAO_SENHA no .env. Detalhe: ${JSON.stringify(login.body).slice(0,300)}`);\n}\nconst setCookie = login.headers['set-cookie'];\nconst cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie || '').split(';')[0];\nif (!cookie) throw new Error('Login aceito, mas o sistema não devolveu cookie de sessão. Nada foi enviado.');\nconst auth = {Cookie: cookie};\n\n// 2) WAHA precisa estar conectado (só exigido fora da simulação)\nif (!SIMULACAO) {\n  const s = await http({method:'GET', url:`${WAHA}/api/sessions/${SESSAO}`,\n    headers:{'X-Api-Key': env.WAHA_API_KEY}});\n  const status = s.body?.status || s.body?.data?.status;\n  // Trava: só envia se a sessão conectada for o número escolhido.\n  const semNono = (v) => { const d = String(v || '').replace(/\\D/g, ''); return (d.length === 13 && d[4] === '9') ? d.slice(0,4) + d.slice(5) : d; };\n  const esperado = semNono(env.NUMERO_ESPERADO || '');\n  if (!esperado) return await registrar({ok:false, simulacao:false, enviadas:0, motivo:'NUMERO_ESPERADO nao configurado no .env. Nada foi enviado.'});\n  const meBruto = s.body?.me?.id || s.body?.data?.me?.id || s.body?.me || '';\n  const conectado = semNono(meBruto);\n  if (conectado && esperado && conectado !== esperado) {\n    return await registrar({ok:false, simulacao:false, enviadas:0, motivo:`Número conectado no WAHA (${conectado}) é diferente do escolhido (${esperado}). Nada foi enviado. Desconecte e leia o QR Code com o numero escolhido, ou mude NUMERO_ESPERADO no .env.`});\n  }\n  if (s.statusCode !== 200 || status !== 'WORKING') {\n    return await registrar({ok:false, simulacao:false, enviadas:0, motivo:`Sessão do WhatsApp no WAHA não está WORKING (status: ${status || s.statusCode}). Abra http://localhost:3000/dashboard, inicie a sessão \"${SESSAO}\" e leia o QR Code. Nada foi enviado.`});\n  }\n}\n\n// 3) Busca lojas WhatsApp ainda não contatadas. Fora da simulação, junta uma\n// reserva maior que o limite: número sem WhatsApp é pulado e a automação\n// segue para a próxima até completar LIMITE envios de verdade.\nconst RESERVA = SIMULACAO ? LIMITE : 30; // 1 envio por volta; puladas voltam na próxima\nconst selecionadas = [];\nconst ignoradas = [];\nlet pagina = 1;\nwhile (selecionadas.length < RESERVA && pagina <= 10) {\n  const qs = 'tipo=WhatsApp&status=' + encodeURIComponent('Não contatado') + '&tamanho=100&pagina=' + pagina;\n  const r = await http({method:'GET', url:`${GESTAO}/api/lojas?${qs}`, headers:auth});\n  if (r.statusCode !== 200) throw new Error(`Busca de lojas falhou (HTTP ${r.statusCode}): ${JSON.stringify(r.body).slice(0,300)}`);\n  const itens = r.body?.data?.itens || [];\n  if (!itens.length) break;\n  for (const loja of itens) {\n    if (selecionadas.length >= RESERVA) break;\n    if ((estadoLoop?.processadosIds || []).includes(loja.id)) continue;\n    const tel = telefoneValido(loja.telefone);\n    if (!tel) { ignoradas.push({id:loja.id, nome:loja.nome, motivo:'sem telefone utilizável (ex.: link curto wa.me/message)'}); continue; }\n    if (!mensagemPadrao && !String(loja.mensagem || '').trim()) { ignoradas.push({id:loja.id, nome:loja.nome, motivo:'sem mensagem cadastrada'}); continue; }\n    if (String(loja.observacoes || '').includes('Sem WhatsApp confirmado')) { ignoradas.push({id:loja.id, nome:loja.nome, motivo:'já conferida antes: sem WhatsApp'}); continue; }\n    selecionadas.push({...loja, telefoneNormalizado: tel});\n  }\n  if (pagina >= (r.body?.data?.paginas || 1)) break;\n  pagina++;\n}\n\nif (SIMULACAO) {\n  return await registrar({ok:true, simulacao:true, enviadas:0,\n    aviso:'SIMULAÇÃO: nada foi enviado e nada foi marcado. Confira a lista; para valer, mude SIMULACAO=false e LIMITE_POR_EXECUCAO=1 no .env, reinicie e teste com 1.',\n    totalSelecionadas: selecionadas.length,\n    anexo: anexoMensagem ? {nome: anexoMensagem.nome, tipo: anexoMensagem.tipo} : null,\n    selecionadas: selecionadas.map(l => ({id:l.id, nome:l.nome, telefone:l.telefoneNormalizado, mensagem:(mensagemPadrao ? mensagemPadrao.replaceAll('{nome}', l.nome || '') : l.mensagem)})),\n    ignoradas: ignoradas.slice(0,20)});\n}\n\n// 4) Envia no máximo 1 por volta; a pausa longa fica no nó Wait (erro 11). Número sem WhatsApp é\n// pulado (com anotação no cadastro) e segue para a próxima, até completar\n// LIMITE envios. Erro sério de envio ainda para o lote (pode ser bloqueio).\nconst resultados = [];\nlet enviadas = 0;\nlet parouPorTetoDaVolta = false;\nfor (let i = 0; i < selecionadas.length && enviadas < 1; i++) {\n  // Teto da volta: muitas puladas seguidas não podem estourar os 60s da\n  // task do Code; pausa 1s no Wait e continua de onde parou (processados).\n  if (resultados.length >= 20 || Date.now() - inicioVoltaMs > 45000) {\n    parouPorTetoDaVolta = true; break;\n  }\n  const loja = selecionadas[i];\n  const tel = loja.telefoneNormalizado;\n\n  // Opt-out central: quem respondeu SAIR nunca mais recebe.\n  const opt = await http({method:'GET',\n    url:`${PAINEL}/api/interno/optout?telefone=${tel}`,\n    headers:{'x-painel-token': env.PAINEL_TOKEN || ''}});\n  if (opt.statusCode === 200 && opt.body?.optout) {\n    resultados.push({id:loja.id, nome:loja.nome, telefone:tel,\n      resultado:'pulado', motivo:'respondeu SAIR antes (opt-out central): nunca mais recebe'});\n    continue;\n  }\n  const variantes = [tel];\n  if (tel.length === 13 && tel[4] === '9') variantes.push(tel.slice(0,4) + tel.slice(5));\n  let existe = null; let temWhats = false;\n  for (const v of variantes) {\n    existe = await http({method:'GET',\n      url:`${WAHA}/api/contacts/check-exists?phone=${v}&session=${encodeURIComponent(SESSAO)}`,\n      headers:{'X-Api-Key': env.WAHA_API_KEY}});\n    temWhats = existe.body?.numberExists ?? existe.body?.exists;\n    if (existe.statusCode === 200 && temWhats === true) break;\n  }\n  if (existe.statusCode !== 200 || temWhats !== true) {\n    resultados.push({id:loja.id, nome:loja.nome, telefone:tel, resultado:'pulado', motivo:`número sem WhatsApp confirmado (HTTP ${existe.statusCode}) — anotado no cadastro, seguindo para a próxima`});\n    const obsPulo = [loja.observacoes, `Sem WhatsApp confirmado em ${hojeRecife()} (automação WAHA/n8n).`].filter(Boolean).join('\\n');\n    await http({method:'PUT', url:`${GESTAO}/api/lojas/${loja.id}`,\n      headers:{...auth, 'Content-Type':'application/json'}, body:{observacoes:obsPulo}});\n    continue;\n  }\n  const chatId = existe.body?.chatId || `${tel}@c.us`;\n  // Reserva atômica no limite global + item idempotente da fila.\n  const reserva = await painelPost('/api/interno/fila/reservar', {\n    origem:'prospeccao', referenciaId: loja.id,\n    referenciaNome: loja.nome, telefone: tel});\n  if (reserva.statusCode >= 300 || !reserva.body?.permitido) {\n    const motivoReserva = reserva.body?.detalhe || reserva.body?.motivo ||\n      `painel recusou a reserva (HTTP ${reserva.statusCode})`;\n    resultados.push({id:loja.id, nome:loja.nome, telefone:tel,\n      resultado: reserva.body?.motivo === 'limite_global'\n        ? 'limite_diario'\n        : reserva.body?.motivo === 'fora_da_janela' ? 'fora_da_janela'\n        : 'pulado', motivo: motivoReserva});\n    if (reserva.body?.motivo === 'limite_global' ||\n        reserva.body?.motivo === 'fora_da_janela') break;\n    continue;\n  }\n  const itemFilaId = reserva.body.item.id;\n  await painelPost(`/api/interno/fila/${itemFilaId}/transicao`,\n    {para:'enviando'});\n  let texto = (mensagemPadrao ? mensagemPadrao.replaceAll('{nome}', loja.nome || '') : String(loja.mensagem)).trim();\n  if (ADICIONAR_SAIR && !/responda sair|não quiser receber/i.test(texto)) {\n    texto += '\\n\\nSe não quiser receber mensagens da CardGraf SG, responda SAIR.';\n  }\n\n  // Com anexo salvo no painel, envia imagem/PDF com o texto de legenda\n  // (sendImage/sendFile do WAHA). Se o WAHA recusar, cai no erro_envio\n  // abaixo: NÃO marca como enviada e o lote para com o motivo registrado.\n  const envio = anexoMensagem\n    ? await http({method:'POST',\n        url:`${WAHA}/api/${anexoMensagem.tipo === 'imagem' ? 'sendImage' : 'sendFile'}`,\n        headers:{'X-Api-Key': env.WAHA_API_KEY, 'Content-Type':'application/json'},\n        body:{session:SESSAO, chatId, caption:texto,\n          file:{mimetype:anexoMensagem.tipoMime, filename:anexoMensagem.nome,\n            data:anexoMensagem.base64}}})\n    : await http({method:'POST', url:`${WAHA}/api/sendText`,\n        headers:{'X-Api-Key': env.WAHA_API_KEY, 'Content-Type':'application/json'},\n        body:{session:SESSAO, chatId, text:texto}});\n  if (envio.statusCode < 200 || envio.statusCode >= 300) {\n    // WAHA recusou: libera a reserva (não consome o limite do dia).\n    await painelPost(`/api/interno/fila/${itemFilaId}/transicao`,\n      {para:'falhou', motivo:`WAHA recusou (HTTP ${envio.statusCode})`});\n    resultados.push({id:loja.id, nome:loja.nome, telefone:tel, resultado:'erro_envio', http:envio.statusCode, detalhe:JSON.stringify(envio.body).slice(0,300)});\n    break; // para o lote: pode ser sessão/bloqueio; não insistir\n  }\n  await painelPost(`/api/interno/fila/${itemFilaId}/transicao`,\n    {para:'aceito'});\n\n  // 5) Só agora marca no sistema de gestão\n  const obs = [loja.observacoes, `Mensagem automática WAHA/n8n em ${hojeRecife()}.`].filter(Boolean).join('\\n');\n  const marca = await http({method:'PUT', url:`${GESTAO}/api/lojas/${loja.id}`,\n    headers:{...auth, 'Content-Type':'application/json'},\n    body:{status:'Mensagem enviada', dataContato:hojeRecife(), observacoes:obs}});\n  if (marca.statusCode !== 200) {\n    // Aceito mas não marcado -> incerto na fila (nunca reenvia sozinho).\n    await painelPost(`/api/interno/fila/${itemFilaId}/transicao`,\n      {para:'incerto', motivo:'enviado mas não marcado na gestão'});\n    resultados.push({id:loja.id, nome:loja.nome, telefone:tel, resultado:'ENVIADO_MAS_NAO_MARCADO', http:marca.statusCode,\n      detalhe:'CRÍTICO: a mensagem saiu, mas marcar falhou. Marque manualmente no sistema para não enviar de novo. Lote interrompido.'});\n    break;\n  }\n  await painelPost(`/api/interno/fila/${itemFilaId}/transicao`,\n    {para:'marcado'});\n  resultados.push({id:loja.id, nome:loja.nome, telefone:tel, resultado:'enviado_e_marcado'});\n  enviadas++;\n\n}\n\nconst enviadasExecucao = (estadoLoop?.enviadasExecucao || 0) + enviadas;\nconst querContinuar = !resultados.some(r => ['erro_envio','ENVIADO_MAS_NAO_MARCADO','limite_diario','fora_da_janela'].includes(r.resultado)) &&\n  enviadasExecucao < limiteExecucao && restantesHoje > enviadas &&\n  (enviadas === 1 || parouPorTetoDaVolta);\nif (querContinuar) {\n  const pausaSegundos = enviadas === 1\n    ? Math.round(INTERVALO_MIN_S + Math.random() * (INTERVALO_MAX_S - INTERVALO_MIN_S)) : 1;\n  // Registra a volta já (resposta automática/fila/enviadas hoje) sem\n  // duplicar: cada volta registra só os resultados dela.\n  if (resultados.length) {\n    await registrarVolta({ok:true, simulacao:false, limite:limiteExecucao, enviadas,\n      motivo:`Progresso da execução: ${enviadasExecucao}/${limiteExecucao} enviada(s); pausa de ${pausaSegundos}s no nó Wait antes da próxima.`,\n      resultados, ignoradas: ignoradas.slice(0,20)});\n  }\n  const proximo = {v:1, origem, limiteExecucao, enviadasExecucao,\n    processadosIds:[...new Set([...(estadoLoop?.processadosIds || []),\n      ...resultados.map(r => r.id)])],\n    voltas:(estadoLoop?.voltas || 0) + 1};\n  proximo.assinatura = assinarEstado(proximo);\n  return [{json:{continuar:true, pausaSegundos, estadoLoop:proximo,\n    enviadasNaExecucao:enviadasExecucao, resultados}}];\n}\nreturn await registrar({ok:true, simulacao:false, limite:limiteExecucao,\n  enviadas, resultados, ignoradas: ignoradas.slice(0,20)});"
+      },
+      "id": "code1",
+      "name": "Buscar, enviar e marcar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Antes de executar\nModo, pausa, agendamento e mensagem padrão são comandados pelo **painel** (ele guarda a configuração e este workflow consulta antes de enviar). Sem o painel no ar, valem as variáveis do `.env`, que nascem em simulação.\n\nRitual: simulação → teste com 1 → liberar 15 → ligar o agendamento no painel. O interruptor **Active** deste workflow precisa ficar ligado para o webhook do painel e o agendamento das 9h funcionarem — quem liga/desliga o envio das 9h é o painel, não este interruptor.\n\nAnexo: se houver imagem/PDF salvo na aba Mensagem do painel, ele vai junto da mensagem (texto como legenda). Reimporte este workflow na VPS depois de atualizar o painel.\n\nFases 1/2 (21/12/2026): limite GLOBAL 15/dia (prospecção + promoções) e fila idempotente no painel — o workflow reserva antes de enviar e transiciona enviando/aceito/marcado/falhou/incerto. Sem painel, envio real não sai. Reimporte este workflow na VPS ao atualizar (docs/FASE-0-CHECKLIST.md).\n\nLoop Wait (erro 11, 21/12/2026): o Code envia no máximo 1 loja por volta e devolve a pausa (60–120s); quem espera é o nó **Pausa entre envios (Wait)**. Não volte a colocar pausa longa dentro do Code: a task do Code morre em 60s. Reimportar este arquivo inteiro e publicar a nova versão.",
+        "height": 260,
+        "width": 460
+      },
+      "id": "note1",
+      "name": "Leia antes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cardgraf-executar",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "painelwebhook1",
+      "name": "Executar pelo painel",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        640
+      ],
+      "webhookId": "cardgraf-executar"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "continuar-loop",
+              "leftValue": "={{ $json.continuar }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "continuar1",
+      "name": "Continuar após a pausa?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $json.pausaSegundos }}",
+        "unit": "seconds"
+      },
+      "id": "pausa-wait1",
+      "name": "Pausa entre envios (Wait)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Executar manualmente": {
+      "main": [
+        [
+          {
+            "node": "Buscar, enviar e marcar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Executar pelo painel": {
+      "main": [
+        [
+          {
+            "node": "Buscar, enviar e marcar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Diariamente às 9h (Recife)": {
+      "main": [
+        [
+          {
+            "node": "Buscar, enviar e marcar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar, enviar e marcar": {
+      "main": [
+        [
+          {
+            "node": "Continuar após a pausa?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Continuar após a pausa?": {
+      "main": [
+        [
+          {
+            "node": "Pausa entre envios (Wait)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Pausa entre envios (Wait)": {
+      "main": [
+        [
+          {
+            "node": "Buscar, enviar e marcar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Recife",
+    "executionTimeout": 7200
+  },
+  "pinData": {}
+}

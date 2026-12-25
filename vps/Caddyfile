@@ -1,0 +1,13 @@
+# Proxy reverso do painel: HTTPS automático para o subdomínio gratuito.
+# Só a tela (painel-web) passa por aqui; API, WAHA, n8n e banco
+# ficam fora da internet, só na rede interna do Docker.
+{$PAINEL_DOMINIO} {
+	reverse_proxy painel-web:80
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+}

@@ -1,0 +1,37 @@
+# Acesso PÚBLICO ao painel — ALTERNATIVA (decisão da Suelen em 20/12/2026:
+# link com login e HTTPS, sem Tailscale por enquanto). O caminho
+# RECOMENDADO é o compose.cloudflare.yaml (Tunnel + Access, sem porta
+# aberta; docs/ACESSO-PUBLICO-SEGURO.md). Não usar os dois para o mesmo nome.
+# Uso: docker compose -f compose.yaml -f compose.publico.yaml up -d
+# Pré-requisitos (docs/PAINEL.md):
+#   1. Subdomínio gratuito (ex.: DuckDNS) apontando para o IP da VPS,
+#      gravado em PAINEL_DOMINIO no .env (ex.: cardgraf-painel.duckdns.org).
+#   2. PAINEL_COOKIE_SECURE=true no .env.
+#   3. Firewall liberando 80/443 SÓ para este proxy.
+# O Caddy obtém e renova o certificado HTTPS sozinho (Let's Encrypt)
+# e entrega para o painel-web (tela); a API continua sem porta no host.
+# WAHA (3000) e n8n (5678) continuam só em 127.0.0.1 — nunca exponha os dois.
+services:
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2.8.4-alpine}
+    container_name: cardgraf-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80/tcp"
+      - "443:443/tcp"
+    environment:
+      - PAINEL_DOMINIO=${PAINEL_DOMINIO:?defina PAINEL_DOMINIO no .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - painel-web
+    # Mesma rede do painel-web para o reverse_proxy resolver o nome;
+    # o Caddyfile só entrega para o painel-web (nada mais é exposto).
+    networks:
+      - app
+
+volumes:
+  caddy_data:
+  caddy_config:

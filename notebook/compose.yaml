@@ -1,0 +1,42 @@
+# CardGraf SG — WAHA + n8n no notebook (Linux Mint)
+# Só escuta no próprio notebook (127.0.0.1): nada aberto para a rede/internet.
+services:
+  waha:
+    # Tag versionada do WAHA é latest-AAAA.M.D (data pura não existe;
+    # erro real de 21/12/2026). Quem já roda outra versão: travar nela
+    # no .env (docker inspect cardgraf-waha --format '{{.Config.Image}}').
+    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.11.1}
+    container_name: cardgraf-waha
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000/tcp"
+    volumes:
+      - ./waha-sessions:/app/.sessions
+      - ./waha-media:/app/.media
+    env_file:
+      - .env
+    environment:
+      - TZ=America/Recife
+      - WAHA_PRINT_QR=False
+
+  n8n:
+    image: ${N8N_IMAGE:-n8nio/n8n:1.123.104}
+    container_name: cardgraf-n8n
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678/tcp"
+    env_file:
+      - .env
+    environment:
+      - TZ=America/Recife
+      - GENERIC_TIMEZONE=America/Recife
+      - N8N_SECURE_COOKIE=false
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - WAHA_URL=http://waha:3000
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      - waha
+
+volumes:
+  n8n_data:

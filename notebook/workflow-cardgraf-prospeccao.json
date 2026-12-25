@@ -1,0 +1,145 @@
+{
+  "name": "CardGraf — Prospecção WAHA (até 15, manual)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual1",
+      "name": "Executar manualmente",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// CardGraf SG — prospecção controlada (máx. 15 por execução manual)\n// Lê lojas \"Não contatado\" do sistema de gestão, envia pelo WAHA local\n// e só marca \"Mensagem enviada\" DEPOIS que o WAHA aceita o envio.\n// Segredos vêm do .env do notebook (nunca ficam neste workflow).\n\nconst env = $env; // no n8n é $env, não process.env\nconst GESTAO = (env.GESTAO_URL || 'https://cardgraf-gestao-dev.cardgraf-sg.workers.dev').replace(/\\/$/, '');\nconst WAHA = (env.WAHA_URL || 'http://waha:3000').replace(/\\/$/, '');\nconst SESSAO = env.WAHA_SESSION || 'default';\nconst LIMITE = Math.min(15, Math.max(1, Number(env.LIMITE_POR_EXECUCAO || 15)));\nconst limiteExecucao = LIMITE;\nconst SIMULACAO = String(env.SIMULACAO || 'true').toLowerCase() !== 'false';\nconst INTERVALO_MIN_S = Math.max(30, Number(env.INTERVALO_MIN_SEGUNDOS || 60));\nconst INTERVALO_MAX_S = Math.max(INTERVALO_MIN_S, Number(env.INTERVALO_MAX_SEGUNDOS || 120));\nconst ADICIONAR_SAIR = String(env.ADICIONAR_OPCAO_SAIR || 'true').toLowerCase() !== 'false';\n\nfor (const nome of ['GESTAO_USUARIO','GESTAO_SENHA','WAHA_API_KEY']) {\n  if (!env[nome]) throw new Error(`Falta ${nome} no .env do notebook. Rode ./instalar.sh de novo e preencha.`);\n}\n\n\n// SHA-256 mínimo (sandbox do Code não garante módulos): assina o estado\n// do loop Wait->Code para ninguém forjar uma volta pelo webhook.\nfunction sha256Hex(texto) {\n  const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\n  let h=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const bytes=[]; const utf8=unescape(encodeURIComponent(texto));\n  for(let i=0;i<utf8.length;i++) bytes.push(utf8.charCodeAt(i));\n  const bits=bytes.length*8; bytes.push(0x80);\n  while(bytes.length%64!==56) bytes.push(0);\n  for(let i=7;i>=0;i--) bytes.push(Math.floor(bits/Math.pow(2,i*8))%256);\n  const rr=(x,n)=>((x>>>n)|(x<<(32-n)))>>>0;\n  for(let b=0;b<bytes.length;b+=64){\n    const w=new Array(64);\n    for(let i=0;i<16;i++) w[i]=((bytes[b+i*4]<<24)|(bytes[b+i*4+1]<<16)|(bytes[b+i*4+2]<<8)|bytes[b+i*4+3])>>>0;\n    for(let i=16;i<64;i++){const s0=(rr(w[i-15],7)^rr(w[i-15],18)^(w[i-15]>>>3))>>>0;const s1=(rr(w[i-2],17)^rr(w[i-2],19)^(w[i-2]>>>10))>>>0;w[i]=(w[i-16]+s0+w[i-7]+s1)>>>0;}\n    let [a,bb,c,d,e,f,g,hh]=h;\n    for(let i=0;i<64;i++){const S1=(rr(e,6)^rr(e,11)^rr(e,25))>>>0;const ch=((e&f)^(~e&g))>>>0;const t1=(hh+S1+ch+K[i]+w[i])>>>0;const S0=(rr(a,2)^rr(a,13)^rr(a,22))>>>0;const mj=((a&bb)^(a&c)^(bb&c))>>>0;const t2=(S0+mj)>>>0;hh=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=bb;bb=a;a=(t1+t2)>>>0;}\n    h=[(h[0]+a)>>>0,(h[1]+bb)>>>0,(h[2]+c)>>>0,(h[3]+d)>>>0,(h[4]+e)>>>0,(h[5]+f)>>>0,(h[6]+g)>>>0,(h[7]+hh)>>>0];\n  }\n  return h.map(x=>x.toString(16).padStart(8,'0')).join('');\n}\n\nconst inicioVoltaMs = Date.now();\n// Loop sem pausa dentro do Code (erro 11): 1 envio por volta, pausa no Wait.\nconst entrada = $input.first()?.json || {};\nconst segredoLoop = env.WAHA_API_KEY || '';\nfunction assinarEstado(e) {\n  return sha256Hex(segredoLoop + '|' + JSON.stringify([e.v,e.limiteExecucao,e.enviadasExecucao,e.processadosIds,e.voltas]));\n}\nfunction estadoValido(e) {\n  return !!e && e.v === 1 && e.limiteExecucao === limiteExecucao &&\n    Number.isInteger(e.enviadasExecucao) && e.enviadasExecucao >= 0 && e.enviadasExecucao <= e.limiteExecucao &&\n    Array.isArray(e.processadosIds) && e.processadosIds.length <= 500 &&\n    Number.isInteger(e.voltas) && e.voltas >= 0 && e.voltas <= 200 &&\n    !!segredoLoop && e.assinatura === assinarEstado(e);\n}\nconst estadoLoop = entrada.estadoLoop ? (estadoValido(entrada.estadoLoop) ? entrada.estadoLoop : null) : null;\nif (entrada.estadoLoop && !estadoLoop) {\n  return [{json:{ok:false, continuar:false, motivo:'Estado do loop inválido/forjado: volta recusada, nada foi enviado.'}}];\n}\nconst hojeRecife = () => new Intl.DateTimeFormat('en-CA', {timeZone:'America/Recife'}).format(new Date());\nconst horaRecife = () => Number(new Intl.DateTimeFormat('en-GB', {timeZone:'America/Recife', hour:'2-digit', hourCycle:'h23'}).format(new Date()));\nconst diaRecife = () => new Intl.DateTimeFormat('en-US', {timeZone:'America/Recife', weekday:'short'}).format(new Date());\n\nasync function req(opcoes) {\n  return await this.helpers.httpRequest({json:true, returnFullResponse:true, ignoreHttpStatusErrors:true, timeout:30000, ...opcoes});\n}\n// helpers.httpRequest precisa do `this` do n8n:\nconst http = (opcoes) => req.call(this, opcoes);\n\nfunction telefoneValido(bruto) {\n  let d = String(bruto || '').replace(/\\D/g, '');\n  if (d.length === 10 || d.length === 11) d = '55' + d;\n  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) return d;\n  return '';\n}\n\n// Trava de horário comercial (seg–sáb, 8h–18h Recife). Domingo/fora disso,\n// só roda se PERMITIR_FORA_HORARIO=true no .env.\nif (!SIMULACAO && String(env.PERMITIR_FORA_HORARIO || 'false').toLowerCase() !== 'true') {\n  const h = horaRecife();\n  if (diaRecife() === 'Sun' || h < 8 || h >= 18) {\n    return [{json:{ok:false, continuar:false, motivo:'Fora do horário comercial (seg–sáb, 8h–18h). Nada foi enviado. Para liberar, mude PERMITIR_FORA_HORARIO=true no .env e reinicie o n8n.'}}];\n  }\n}\n\n// 1) Login no sistema de gestão (cookie de sessão)\nconst login = await http({method:'POST', url:`${GESTAO}/api/auth/login`,\n  headers:{'Content-Type':'application/json'},\n  body:{usuario: env.GESTAO_USUARIO, senha: env.GESTAO_SENHA}});\nif (login.statusCode !== 200) {\n  throw new Error(`Login no sistema de gestão falhou (HTTP ${login.statusCode}). Confira GESTAO_USUARIO/GESTAO_SENHA no .env. Detalhe: ${JSON.stringify(login.body).slice(0,300)}`);\n}\nconst setCookie = login.headers['set-cookie'];\nconst cookie = (Array.isArray(setCookie) ? setCookie[0] : setCookie || '').split(';')[0];\nif (!cookie) throw new Error('Login aceito, mas o sistema não devolveu cookie de sessão. Nada foi enviado.');\nconst auth = {Cookie: cookie};\n\n// 2) WAHA precisa estar conectado (só exigido fora da simulação)\nif (!SIMULACAO) {\n  const s = await http({method:'GET', url:`${WAHA}/api/sessions/${SESSAO}`,\n    headers:{'X-Api-Key': env.WAHA_API_KEY}});\n  const status = s.body?.status || s.body?.data?.status;\n  // Trava: só envia se a sessão conectada for o número escolhido.\n  const semNono = (v) => { const d = String(v || '').replace(/\\D/g, ''); return (d.length === 13 && d[4] === '9') ? d.slice(0,4) + d.slice(5) : d; };\n  const esperado = semNono(env.NUMERO_ESPERADO || '');\n  if (!esperado) return [{json:{ok:false, continuar:false, motivo:'NUMERO_ESPERADO nao configurado no .env. Nada foi enviado.'}}];\n  const meBruto = s.body?.me?.id || s.body?.data?.me?.id || s.body?.me || '';\n  const conectado = semNono(meBruto);\n  if (conectado && esperado && conectado !== esperado) {\n    return [{json:{ok:false, continuar:false, motivo:`Número conectado no WAHA (${conectado}) é diferente do escolhido (${esperado}). Nada foi enviado. Desconecte e leia o QR Code com o numero escolhido, ou mude NUMERO_ESPERADO no .env.`}}];\n  }\n  if (s.statusCode !== 200 || status !== 'WORKING') {\n    return [{json:{ok:false, continuar:false, motivo:`Sessão do WhatsApp no WAHA não está WORKING (status: ${status || s.statusCode}). Abra http://localhost:3000/dashboard, inicie a sessão \"${SESSAO}\" e leia o QR Code. Nada foi enviado.`}}];\n  }\n}\n\n// 3) Busca lojas WhatsApp ainda não contatadas. Fora da simulação, junta uma\n// reserva maior que o limite: número sem WhatsApp é pulado e a automação\n// segue para a próxima até completar LIMITE envios de verdade.\nconst RESERVA = SIMULACAO ? LIMITE : 30; // 1 envio por volta\nconst selecionadas = [];\nconst ignoradas = [];\nlet pagina = 1;\nwhile (selecionadas.length < RESERVA && pagina <= 10) {\n  const qs = 'tipo=WhatsApp&status=' + encodeURIComponent('Não contatado') + '&tamanho=100&pagina=' + pagina;\n  const r = await http({method:'GET', url:`${GESTAO}/api/lojas?${qs}`, headers:auth});\n  if (r.statusCode !== 200) throw new Error(`Busca de lojas falhou (HTTP ${r.statusCode}): ${JSON.stringify(r.body).slice(0,300)}`);\n  const itens = r.body?.data?.itens || [];\n  if (!itens.length) break;\n  for (const loja of itens) {\n    if (selecionadas.length >= RESERVA) break;\n    if ((estadoLoop?.processadosIds || []).includes(loja.id)) continue;\n    const tel = telefoneValido(loja.telefone);\n    if (!tel) { ignoradas.push({id:loja.id, nome:loja.nome, motivo:'sem telefone utilizável (ex.: link curto wa.me/message)'}); continue; }\n    if (!String(loja.mensagem || '').trim()) { ignoradas.push({id:loja.id, nome:loja.nome, motivo:'sem mensagem cadastrada'}); continue; }\n    if (String(loja.observacoes || '').includes('Sem WhatsApp confirmado')) { ignoradas.push({id:loja.id, nome:loja.nome, motivo:'já conferida antes: sem WhatsApp'}); continue; }\n    selecionadas.push({...loja, telefoneNormalizado: tel});\n  }\n  if (pagina >= (r.body?.data?.paginas || 1)) break;\n  pagina++;\n}\n\nif (SIMULACAO) {\n  return [{json:{ok:true, continuar:false, simulacao:true,\n    aviso:'SIMULAÇÃO: nada foi enviado e nada foi marcado. Confira a lista; para valer, mude SIMULACAO=false e LIMITE_POR_EXECUCAO=1 no .env, reinicie e teste com 1.',\n    totalSelecionadas: selecionadas.length,\n    selecionadas: selecionadas.map(l => ({id:l.id, nome:l.nome, telefone:l.telefoneNormalizado, mensagem:l.mensagem})),\n    ignoradas: ignoradas.slice(0,20)}}];\n}\n\n// 4) Envia no máximo 1 por volta; a pausa longa fica no nó Wait (erro 11). Número sem WhatsApp é\n// pulado (com anotação no cadastro) e segue para a próxima, até completar\n// LIMITE envios. Erro sério de envio ainda para o lote (pode ser bloqueio).\nconst resultados = [];\nlet enviadas = 0;\nlet parouPorTetoDaVolta = false;\nfor (let i = 0; i < selecionadas.length && enviadas < 1; i++) {\n  if (resultados.length >= 20 || Date.now() - inicioVoltaMs > 45000) {\n    parouPorTetoDaVolta = true; break;\n  }\n  const loja = selecionadas[i];\n  const tel = loja.telefoneNormalizado;\n\n  const variantes = [tel];\n  if (tel.length === 13 && tel[4] === '9') variantes.push(tel.slice(0,4) + tel.slice(5));\n  let existe = null; let temWhats = false;\n  for (const v of variantes) {\n    existe = await http({method:'GET',\n      url:`${WAHA}/api/contacts/check-exists?phone=${v}&session=${encodeURIComponent(SESSAO)}`,\n      headers:{'X-Api-Key': env.WAHA_API_KEY}});\n    temWhats = existe.body?.numberExists ?? existe.body?.exists;\n    if (existe.statusCode === 200 && temWhats === true) break;\n  }\n  if (existe.statusCode !== 200 || temWhats !== true) {\n    resultados.push({id:loja.id, nome:loja.nome, telefone:tel, resultado:'pulado', motivo:`número sem WhatsApp confirmado (HTTP ${existe.statusCode}) — anotado no cadastro, seguindo para a próxima`});\n    const obsPulo = [loja.observacoes, `Sem WhatsApp confirmado em ${hojeRecife()} (automação WAHA/n8n).`].filter(Boolean).join('\\n');\n    await http({method:'PUT', url:`${GESTAO}/api/lojas/${loja.id}`,\n      headers:{...auth, 'Content-Type':'application/json'}, body:{observacoes:obsPulo}});\n    continue;\n  }\n  const chatId = existe.body?.chatId || `${tel}@c.us`;\n  let texto = String(loja.mensagem).trim();\n  if (ADICIONAR_SAIR && !/responda sair|não quiser receber/i.test(texto)) {\n    texto += '\\n\\nSe não quiser receber mensagens da CardGraf SG, responda SAIR.';\n  }\n\n  const envio = await http({method:'POST', url:`${WAHA}/api/sendText`,\n    headers:{'X-Api-Key': env.WAHA_API_KEY, 'Content-Type':'application/json'},\n    body:{session:SESSAO, chatId, text:texto}});\n  if (envio.statusCode < 200 || envio.statusCode >= 300) {\n    resultados.push({id:loja.id, nome:loja.nome, telefone:tel, resultado:'erro_envio', http:envio.statusCode, detalhe:JSON.stringify(envio.body).slice(0,300)});\n    break; // para o lote: pode ser sessão/bloqueio; não insistir\n  }\n\n  // 5) Só agora marca no sistema de gestão\n  const obs = [loja.observacoes, `Mensagem automática WAHA/n8n em ${hojeRecife()}.`].filter(Boolean).join('\\n');\n  const marca = await http({method:'PUT', url:`${GESTAO}/api/lojas/${loja.id}`,\n    headers:{...auth, 'Content-Type':'application/json'},\n    body:{status:'Mensagem enviada', dataContato:hojeRecife(), observacoes:obs}});\n  if (marca.statusCode !== 200) {\n    resultados.push({id:loja.id, nome:loja.nome, telefone:tel, resultado:'ENVIADO_MAS_NAO_MARCADO', http:marca.statusCode,\n      detalhe:'CRÍTICO: a mensagem saiu, mas marcar falhou. Marque manualmente no sistema para não enviar de novo. Lote interrompido.'});\n    break;\n  }\n  resultados.push({id:loja.id, nome:loja.nome, telefone:tel, resultado:'enviado_e_marcado'});\n  enviadas++;\n\n}\n\nconst enviadasExecucao = (estadoLoop?.enviadasExecucao || 0) + enviadas;\nconst querContinuar = !resultados.some(r => ['erro_envio','ENVIADO_MAS_NAO_MARCADO'].includes(r.resultado)) &&\n  enviadasExecucao < limiteExecucao && (enviadas === 1 || parouPorTetoDaVolta);\nif (querContinuar) {\n  const pausaSegundos = enviadas === 1\n    ? Math.round(INTERVALO_MIN_S + Math.random() * (INTERVALO_MAX_S - INTERVALO_MIN_S)) : 1;\n  const proximo = {v:1, limiteExecucao, enviadasExecucao,\n    processadosIds:[...new Set([...(estadoLoop?.processadosIds || []),\n      ...resultados.map(r => r.id)])],\n    voltas:(estadoLoop?.voltas || 0) + 1};\n  proximo.assinatura = assinarEstado(proximo);\n  return [{json:{continuar:true, pausaSegundos, estadoLoop:proximo,\n    enviadasNaExecucao:enviadasExecucao, resultados}}];\n}\nreturn [{json:{ok:true, continuar:false, simulacao:false, limite:limiteExecucao,\n  enviadas, enviadasNaExecucao:enviadasExecucao,\n  resultados, ignoradas: ignoradas.slice(0,20)}}];"
+      },
+      "id": "code1",
+      "name": "Buscar, enviar e marcar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Antes de executar\n1. SIMULACAO=true no .env (padrão): só lista as até 15 lojas, não envia nem marca.\n2. Para valer: SIMULACAO=false e LIMITE_POR_EXECUCAO=1, reinicie o n8n e teste com 1.\n3. Só depois suba o limite para 15.\n\nHorário: seg–sáb 8h–18h (Recife). Pausa de 60–120s entre mensagens.\nPara no primeiro erro de envio. Só marca 'Mensagem enviada' depois que o WAHA aceita.",
+        "height": 260,
+        "width": 460
+      },
+      "id": "note1",
+      "name": "Leia antes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "continuar-loop",
+              "leftValue": "={{ $json.continuar }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "continuar1",
+      "name": "Continuar após a pausa?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $json.pausaSegundos }}",
+        "unit": "seconds"
+      },
+      "id": "pausa-wait1",
+      "name": "Pausa entre envios (Wait)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Executar manualmente": {
+      "main": [
+        [
+          {
+            "node": "Buscar, enviar e marcar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar, enviar e marcar": {
+      "main": [
+        [
+          {
+            "node": "Continuar após a pausa?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Continuar após a pausa?": {
+      "main": [
+        [
+          {
+            "node": "Pausa entre envios (Wait)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Pausa entre envios (Wait)": {
+      "main": [
+        [
+          {
+            "node": "Buscar, enviar e marcar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "executionTimeout": 7200
+  },
+  "pinData": {}
+}

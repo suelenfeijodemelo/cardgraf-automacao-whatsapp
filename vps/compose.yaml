@@ -1,0 +1,167 @@
+# CardGraf SG — WAHA + n8n + painel-web + painel-api + PostgreSQL na VPS
+# (EletricHost, Ubuntu 24.04). Fase 1 (21/12/2026): tela e API em
+# containers separados, cada serviço independente:
+#   painel-web  nginx, só estáticos + proxy /api (única porta do painel)
+#   painel-api  Node, regras/integrações/banco (sem porta no host)
+#   banco       PostgreSQL, só na rede interna "dados" (sem internet)
+#   waha/n8n    como antes, sessões e volumes preservados
+# Portas só em 127.0.0.1: nada aberto na internet por este compose.
+# Acesso do notebook por túnel SSH (ver README.md); acesso público
+# recomendado é o compose.cloudflare.yaml (Tunnel + Access, sem porta
+# aberta — docs/ACESSO-PUBLICO-SEGURO.md); alternativa: compose.publico.yaml
+# (Caddy na frente do painel-web).
+services:
+  waha:
+    # Versão FIXA (fase 1): atualizar é decisão, com rollback
+    # (docs/OPERACAO.md). As tags versionadas do WAHA têm o formato
+    # latest-AAAA.M.D (ex.: latest-2026.11.1) — tag só com a data
+    # (2025.10.4) NÃO existe e quebrou a atualização de 21/12/2026
+    # (docs/ERROS-E-CORRECOES.md). Quem já roda outra versão NÃO deve
+    # trocar por esta sem decidir: confira a que já roda e trave nela
+    # no .env (WAHA_IMAGE=<a que já roda>) antes de atualizar:
+    # docker inspect cardgraf-waha --format '{{.Config.Image}}'
+    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.11.1}
+    container_name: cardgraf-waha
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000/tcp"
+    volumes:
+      - ./waha-sessions:/app/.sessions
+      - ./waha-media:/app/.media
+    env_file:
+      - .env
+    environment:
+      - TZ=America/Recife
+      - WAHA_PRINT_QR=False
+    networks:
+      - app
+
+  n8n:
+    image: ${N8N_IMAGE:-n8nio/n8n:1.123.104}
+    container_name: cardgraf-n8n
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678/tcp"
+    env_file:
+      - .env
+    environment:
+      - TZ=America/Recife
+      - GENERIC_TIMEZONE=America/Recife
+      - N8N_SECURE_COOKIE=false
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - WAHA_URL=http://waha:3000
+      # Workflow fala com a API direto na rede interna (não com a tela).
+      - PAINEL_URL=http://painel-api:8080
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      - waha
+      - painel-api
+    networks:
+      - app
+
+  # Banco de dados do painel (configuração, contatos, histórico,
+  # protocolos, sessões, auditoria, metadados de anexo). SÓ na rede
+  # interna "dados", sem internet e sem porta publicada: só o
+  # painel-api enxerga o banco. Senha gerada pelo instalador/atualizar
+  # e guardada só no .env (BANCO_SENHA).
+  banco:
+    image: ${POSTGRES_IMAGE:-postgres:16.4-alpine}
+    container_name: cardgraf-banco
+    restart: unless-stopped
+    environment:
+      - TZ=America/Recife
+      - POSTGRES_DB=cardgraf_painel
+      - POSTGRES_USER=cardgraf
+      - POSTGRES_PASSWORD=${BANCO_SENHA:?BANCO_SENHA nao definida no .env - rode ./atualizar.sh}
+    volumes:
+      - banco_data:/var/lib/postgresql/data
+    networks:
+      - dados
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cardgraf -d cardgraf_painel"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # API do painel (login próprio, 2FA opcional, regras e integrações).
+  # Sem porta no host: quem chama é o painel-web (proxy /api), o n8n
+  # (config/execução) e o WAHA (webhook), todos na rede interna.
+  # O apelido "painel" mantém funcionando webhook/workflow antigos que
+  # ainda apontam para http://painel:8080, sem derrubar a sessão.
+  painel-api:
+    build:
+      context: ../painel
+      dockerfile: api/Dockerfile
+    container_name: cardgraf-painel-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - TZ=America/Recife
+      - WAHA_URL=http://waha:3000
+      - N8N_URL=http://n8n:5678
+      - PAINEL_DATA_DIR=/data
+      - PAINEL_SERVIR_ESTATICO=false
+      - DATABASE_URL=postgres://cardgraf:${BANCO_SENHA}@banco:5432/cardgraf_painel
+    volumes:
+      # Anexos em arquivo (/data/anexos) + backups internos de mensagem.
+      - painel_data:/data
+      # Status do backup (backup.sh grava; painel só lê p/ alertar).
+      - ./backup-status:/backup-status:ro
+    depends_on:
+      waha:
+        condition: service_started
+      banco:
+        condition: service_healthy
+    networks:
+      app:
+        aliases:
+          - painel
+      dados: {}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # Tela do painel (nginx): só arquivos estáticos + proxy /api para o
+  # painel-api. Escuta só em 127.0.0.1 na VPS (túnel SSH); acesso de
+  # qualquer lugar é pelo Cloudflare Tunnel + Access recomendado
+  # (compose.cloudflare.yaml) ou pelo Caddy (compose.publico.yaml) —
+  # nunca exponha WAHA/n8n/banco, só a tela (docs/ACESSO-PUBLICO-SEGURO.md).
+  painel-web:
+    build:
+      context: ../painel
+      dockerfile: web/Dockerfile
+    container_name: cardgraf-painel-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80/tcp"
+    depends_on:
+      painel-api:
+        condition: service_started
+    networks:
+      - app
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  # Rede da aplicação: web/api/waha/n8n conversam; api/waha/n8n têm
+  # internet (WhatsApp, gestão). O banco NÃO entra nesta rede.
+  app:
+    driver: bridge
+  # Rede só do banco: internal = sem saída para a internet.
+  dados:
+    driver: bridge
+    internal: true
+
+volumes:
+  n8n_data:
+  painel_data:
+  banco_data:
