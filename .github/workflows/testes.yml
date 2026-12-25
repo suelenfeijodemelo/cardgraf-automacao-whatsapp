@@ -1,0 +1,70 @@
+# CardGraf SG — CI: suítes do painel + validações, sem segredos.
+# Roda em push e pull request. Não faz deploy, não publica nada e não
+# usa nenhum secret: os testes rodam com mocks/banco em memória.
+name: testes
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: painel/package-lock.json
+
+      - name: Instalar dependências do painel
+        working-directory: painel
+        run: npm ci --no-audit --no-fund
+
+      - name: Suíte completa (unitários + banco + falhas + mocks)
+        working-directory: painel
+        run: npm test
+
+      - name: Sintaxe dos scripts shell
+        run: |
+          for f in vps/*.sh notebook/*.sh; do bash -n "$f"; done
+
+      - name: JSON dos workflows do n8n e do Postman
+        run: |
+          python3 -m json.tool vps/workflow-cardgraf-prospeccao-vps.json > /dev/null
+          python3 -m json.tool notebook/workflow-cardgraf-prospeccao.json > /dev/null
+          for f in docs/postman/*.json; do python3 -m json.tool "$f" > /dev/null; done
+
+      - name: Sanitização (sem segredo, IP ou imagem sem versão fixa)
+        run: |
+          set -e
+          # Nenhum .env real no repositório (só o .env.example).
+          test -z "$(find . -path ./painel/node_modules -prune -o -path ./.git -prune -o \( -name '.env' -o -name '.env.*' \) -print | grep -v '^\./\.env\.example$' || true)"
+          # Chave privada ou segredo preenchido em arquivo versionado.
+          ! grep -RInE 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY' \
+            --exclude-dir=node_modules --exclude-dir=.git .
+          if grep -RInE '(BREVO_API_KEY|PAINEL_TOKEN|WAHA_API_KEY|GESTAO_SENHA|N8N_ENCRYPTION_KEY)=[A-Za-z0-9+/=_-]{12,}' \
+              --exclude-dir=node_modules --exclude-dir=.git \
+              --exclude='testes.yml' . \
+              | grep -vE 'gerad[oa]-pelo-instala|sua-senha-digitada'; then
+            echo "Segredo preenchido encontrado (acima)."; exit 1
+          fi
+          # IP público escrito no código/docs (loopback/teste ok).
+          if grep -RInE '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' \
+              --exclude-dir=node_modules --exclude-dir=.git \
+              --exclude='package-lock.json' --exclude='testes.yml' . \
+              | grep -vE '127\.0\.0\.1|0\.0\.0\.0|10\.0\.0\.1'; then
+            echo "IP encontrado (acima)."; exit 1
+          fi
+          # Imagem Docker sem versão fixa (latest/stable soltos) nos
+          # compose. A tag versionada do WAHA é latest-AAAA.M.D e NÃO
+          # é "latest" solto — o hífen depois de latest é versão.
+          if grep -RInE 'image:.*:(latest|stable)([^A-Za-z0-9_.-]|$)' vps notebook; then
+            echo "Imagem sem versão fixa (acima)."; exit 1
+          fi
+          echo "Sanitização ok."

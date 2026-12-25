@@ -1,0 +1,45 @@
+# Segredos e ambiente local — nunca vão para o Git
+.env
+.env.*
+!.env.example
+.env-cardgraf
+
+# Dependências instaladas (npm ci na imagem do painel)
+node_modules/
+
+# Estado antigo do painel e backups (histórico, sessões, mensagens, banco)
+painel/data/
+estado.json
+
+# Sessões e mídia do WhatsApp (WAHA)
+waha-sessions/
+waha-sessions.antes-*/
+waha-sessions.restaurada-nao-funcionou-*/
+waha-media/
+.sessions/
+.media/
+
+# Backups (contêm segredos e mensagens das lojas)
+backup-*.tgz
+backup-*.tar.gz
+backup-mensagens-*.json
+backup-antes-limpeza-*.json
+backups/
+*.sql.gz
+
+# Chaves e certificados
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# Sistema e editores
+.DS_Store
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+
+# Status local do backup e referencia de rollback (so na VPS)
+backup-status/
+.versao-anterior
