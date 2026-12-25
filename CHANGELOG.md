@@ -5,6 +5,22 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/).
 
 ## [Não publicado]
 
+### Documentado — comentários de estudo nas rotas (Lote 1) (25/12/2026)
+
+- Etapa 5 do plano aprovado pela Suelen, lote 1 (controllers):
+  os 7 arquivos de `painel/api/rotas/` comentados em português
+  simples, um por vez — `autenticacao.js`, `painel.js`,
+  `mensagem.js`, `promocoes.js`, `sessao.js`, `interno.js` e
+  `webhook.js`. No topo de cada um: para que serve, quem chama e
+  o que ele chama; em cada handler: o que recebe, o que devolve
+  e um exemplo; dentro, o porquê das regras e cuidados (trava de
+  tentativas antes da senha, QR com cabeçalho do painel, token
+  nas rotas internas/webhook, item incerto só com resolução
+  manual). Nenhuma lógica alterada: diff de cada arquivo só com
+  linhas de comentário adicionadas (0 removidas) e suíte completa
+  verde antes e depois, com o mesmo número de conferências
+  (142). Trabalho na branch `dev`, sem tocar na `main` nem na VPS.
+
 ### Documentado — comentários de estudo no server.js (25/12/2026)
 
 - Etapa 5 do plano aprovado pela Suelen, primeiro arquivo:
