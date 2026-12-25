@@ -681,6 +681,23 @@ async function main() {
        nginxConf.includes('location /api/') &&
        nginxConf.includes('proxy_pass http://painel-api:8080'),
       'painel-web: raiz "/" serve index.html (sem 404), asset ausente é 404, /api proxia');
+
+    // Ícone da aba (pedido da Suelen, 25/12/2026): favicon CG do
+    // Sistema CardGraf presente, ligado no index.html com versão na
+    // URL (cache) e copiado para a imagem do painel-web.
+    const indexHtml = ler('painel', 'web', 'index.html');
+    const dockerfileWeb = ler('painel', 'web', 'Dockerfile');
+    ok(resolver('/favicon.svg') === 200 &&
+       resolver('/favicon-16.png') === 200 &&
+       resolver('/favicon-32.png') === 200 &&
+       indexHtml.includes('rel="icon" type="image/svg+xml" href="favicon.svg?v=') &&
+       indexHtml.includes('sizes="32x32" href="favicon-32.png?v=') &&
+       indexHtml.includes('sizes="16x16" href="favicon-16.png?v=') &&
+       dockerfileWeb.includes('web/favicon.svg') &&
+       dockerfileWeb.includes('web/favicon-16.png') &&
+       dockerfileWeb.includes('web/favicon-32.png') &&
+       nginxConf.includes('Cache-Control "no-store"'),
+      'painel-web: favicon CG ligado no index, na imagem e sem cache velho');
   }
 
   // Janela de envio customizada: promoção e reserva fora dela não
@@ -827,6 +844,72 @@ async function main() {
     const statusFora = await sessaoFora.status();
     ok(statusFora.alcancavel === false && statusFora.status === null,
       'status com WAHA fora do ar mostra inalcançável, sem quebrar');
+  }
+
+  // 11) Vigia de atualização automática (25/12/2026): repositório git
+  // local faz o papel do GitHub; atualizar.sh do repo é um stub que
+  // deixa marca. Sem rede, sem VPS real.
+  {
+    const raiz = path.join(__dirname, '..', '..');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vigia-'));
+    const repo = path.join(dir, 'repo');
+    const projeto = path.join(dir, 'projeto');
+    const git = (cwd, args) => execFileSync('git', args, {
+      cwd, encoding: 'utf8',
+      env: { ...process.env, GIT_AUTHOR_NAME: 'Teste',
+        GIT_AUTHOR_EMAIL: 'teste@exemplo.invalid',
+        GIT_COMMITTER_NAME: 'Teste',
+        GIT_COMMITTER_EMAIL: 'teste@exemplo.invalid' } });
+    fs.mkdirSync(path.join(repo, 'vps'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'painel'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'vps', 'atualizar.sh'),
+      '#!/usr/bin/env bash\ntouch "$(dirname "$0")/atualizado.marker"\n',
+      { mode: 0o755 });
+    fs.writeFileSync(path.join(repo, 'painel', 'versao.txt'), 'v2\n');
+    git(repo, ['init', '-q', '-b', 'main']);
+    git(repo, ['add', '-A']);
+    git(repo, ['commit', '-qm', 'feat: versao nova de teste']);
+    const commitRepo = git(repo, ['rev-parse', 'HEAD']).trim();
+
+    fs.mkdirSync(path.join(projeto, 'vps'), { recursive: true });
+    fs.copyFileSync(path.join(raiz, 'vps', 'atualizar-do-github.sh'),
+      path.join(projeto, 'vps', 'atualizar-do-github.sh'));
+    fs.writeFileSync(path.join(projeto, 'vps', '.env'),
+      'SEGREDO=nao-pode-ser-tocado\n', { mode: 0o600 });
+    const rodarVigia = (extra = {}, args = []) => spawnSync('bash',
+      [path.join(projeto, 'vps', 'atualizar-do-github.sh'), ...args],
+      { encoding: 'utf8',
+        env: { ...process.env, CARDGRAF_REPO_URL: repo, ...extra } });
+    const estado = path.join(projeto, 'vps', '.atualizacao-automatica');
+
+    // Dentro da janela (seg 10h): adia, não copia, não marca commit.
+    const rJanela = rodarVigia(
+      { ATUALIZACAO_DIA_SEMANA: '1', ATUALIZACAO_HORA: '10' });
+    ok(rJanela.status === 0 &&
+       /janela de envio/.test(rJanela.stdout) &&
+       !fs.existsSync(path.join(projeto, 'painel', 'versao.txt')),
+      'vigia: dentro da janela seg–sáb 8h–18h adia sem copiar nada');
+
+    // Fora da janela (domingo): aplica, preserva .env, marca commit.
+    const rAplica = rodarVigia(
+      { ATUALIZACAO_DIA_SEMANA: '7', ATUALIZACAO_HORA: '10' });
+    ok(rAplica.status === 0 &&
+       fs.readFileSync(path.join(projeto, 'painel', 'versao.txt'), 'utf8') === 'v2\n' &&
+       fs.existsSync(path.join(projeto, 'vps', 'atualizado.marker')) &&
+       fs.readFileSync(path.join(projeto, 'vps', '.env'), 'utf8')
+         .includes('nao-pode-ser-tocado') &&
+       fs.readFileSync(path.join(estado, 'commit-aplicado'), 'utf8')
+         .trim() === commitRepo,
+      'vigia: fora da janela aplica, preserva .env e marca o commit');
+
+    // Segundo ciclo: sem novidade, não reaplica.
+    fs.rmSync(path.join(projeto, 'vps', 'atualizado.marker'));
+    const rSem = rodarVigia(
+      { ATUALIZACAO_DIA_SEMANA: '7', ATUALIZACAO_HORA: '11' });
+    ok(rSem.status === 0 && /Sem novidade/.test(rSem.stdout) &&
+       !fs.existsSync(path.join(projeto, 'vps', 'atualizado.marker')),
+      'vigia: mesmo commit não reaplica');
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 
   console.log(`\nFalhas: ${total} conferências passaram.`);

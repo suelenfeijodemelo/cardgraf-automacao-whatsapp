@@ -43,3 +43,6 @@ __pycache__/
 # Status local do backup e referencia de rollback (so na VPS)
 backup-status/
 .versao-anterior
+
+# Estado/log do vigia de atualizacao automatica (so na VPS)
+.atualizacao-automatica/

@@ -5,6 +5,51 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/).
 
 ## [Não publicado]
 
+### Adicionado — vigia de atualização automática a partir do GitHub (25/12/2026)
+
+- Pedido da Suelen: parar de baixar pacotes na mão a cada alteração.
+  Como o agente não tem acesso de entrada à VPS, a própria VPS puxa:
+  `vps/atualizar-do-github.sh` confere o repositório público a cada
+  ciclo (sem token), compara o commit, copia o código por cima
+  preservando `.env`/backups/volumes e roda o `./atualizar.sh`
+  (pré-voo + backup). Trava de execução simultânea (`flock`), log e
+  estado em `vps/.atualizacao-automatica/`, falha fechada sem
+  derrubar serviços e commit só marcado após atualização verde.
+- **Não atualiza dentro da janela de envio** (seg–sáb, 8h–18h,
+  America/Recife); `--agora` força manualmente, `--verificar` só
+  compara. Instalador `vps/instalar-atualizacao-automatica.sh`
+  agenda a cada 15 minutos (systemd timer ou cron) e desliga com
+  `--remover`. Roteiro em `docs/OPERACAO.md`.
+- Testes em `painel/testes/falhas.js` com repositório git local:
+  janela adia sem copiar, fora da janela aplica preservando `.env`
+  e marcando o commit, mesmo commit não reaplica.
+
+### Adicionado — ícone na aba do navegador do painel (25/12/2026)
+
+- Pedido da Suelen: o painel ganhou favicon, reutilizando o ícone
+  **CG** já existente do Sistema CardGraf (mesmas cores da logo
+  CardGraf: rosa, amarelo e azul sobre preto), em
+  `painel/web/favicon.svg`, `favicon-16.png` e `favicon-32.png`.
+- `painel/web/index.html` liga os três formatos com versão na URL
+  (`?v=20261225-favicon`) para o navegador trocar o ícone em cache;
+  o `Dockerfile` do painel-web copia os arquivos para a imagem e o
+  nginx continua servindo os estáticos com `Cache-Control: no-store`.
+- Teste de regressão em `painel/testes/falhas.js` confere arquivo,
+  ligação no HTML, cópia na imagem e cache. Para aplicar na VPS:
+  atualizar o pacote e reconstruir só o painel-web
+  (`./atualizar.sh`); se a aba antiga insistir sem ícone, fechar e
+  reabrir a aba.
+
+### Decisão — painel público com DuckDNS + Caddy (25/12/2026)
+
+- Suelen aprovou publicar o painel com DuckDNS + Caddy (grátis, link
+  fixo, sem domínio/cartão); Tunnel + Access fica para quando houver
+  domínio próprio. Roteiro em `docs/PAINEL.md`: atualizar a VPS e
+  rodar backup antes, ativar 2FA, criar subdomínio, `PAINEL_DOMINIO`
+  e `PAINEL_COOKIE_SECURE=true` no `.env`, liberar só 80/443, subir
+  com `compose.publico.yaml`, testar com dados móveis e caminho
+  errado, rollback fechando as portas.
+
 ### Documentação — revisão no padrão do Sistema CardGraf (25/12/2026)
 
 - Conferidos README de portfólio (stack e porquês), `AGENTS.md`,

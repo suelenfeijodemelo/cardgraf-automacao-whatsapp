@@ -4,7 +4,10 @@
 > e de qualquer lugar, como o painel do Sistema de Pedidos.** Implementado
 > na pasta [`painel/`](../painel/) — backend em `painel/api/`
 > (`server.js`, `api/lib/` em camadas, `api/migrations/` SQL), frontend
-> estático em `painel/web/` (`index.html`, `app.js`, `style.css`) e testes
+> estático em `painel/web/` (`index.html`, `app.js`, `style.css` e o
+> favicon CG da aba do navegador — `favicon.svg`, `favicon-16.png`,
+> `favicon-32.png`, mesmo ícone do Sistema CardGraf, ligados no
+> `index.html` com versão na URL contra cache) e testes
 > em `painel/testes/` — e testado localmente com mocks de WAHA, sistema de
 > gestão e n8n. Uso diário sem termos técnicos em
 > [`GUIA-PAINEL.md`](GUIA-PAINEL.md); rotas e envelope de erro no
@@ -235,8 +238,17 @@ cliques dela na conta Cloudflare, em
 [`ACESSO-PUBLICO-SEGURO.md`](ACESSO-PUBLICO-SEGURO.md) (serviço pronto
 em `vps/compose.cloudflare.yaml`, hostname → `painel-web:80`).
 
-### Alternativa: endereço público gratuito (subdomínio + certificado automático)
+### Escolhido em 25/12/2026: DuckDNS + Caddy (grátis, link fixo)
 
+Decisão da Suelen em 25/12/2026: publicar agora com DuckDNS + Caddy,
+sem domínio próprio e sem cartão; migrar para Tunnel + Access quando
+registrar um domínio. Roteiro executável, nesta ordem:
+
+0. **Antes de expor:** atualizar a VPS com o pacote atual
+   (`./atualizar.sh`, inclui correção do backup e do alerta falso),
+   rodar `./backup.sh` uma vez e conferir a Saúde verde; ativar o
+   **2FA do painel** (cartão Segurança no Início) e guardar os 8
+   códigos de recuperação fora do celular.
 1. Criar um **subdomínio gratuito** apontando para o IP da VPS — por
    exemplo no [DuckDNS](https://www.duckdns.org) (grátis, login com
    Google/GitHub): algo como `cardgraf-painel.duckdns.org`. O IP fica só
@@ -260,6 +272,13 @@ em `vps/compose.cloudflare.yaml`, hostname → `painel-web:80`).
 5. Abrir `https://cardgraf-painel.duckdns.org` no celular ou computador e
    entrar com o login do painel. Dá para salvar como atalho na tela inicial
    do celular, igual a um aplicativo.
+6. **Testes obrigatórios:** celular com **dados móveis** (Wi-Fi desligado)
+   abre o link, pede senha + código do 2FA e mostra a Saúde; senha errada
+   é recusada (5 erros bloqueiam 15 min); WAHA, n8n e banco **não**
+   abrem pelo endereço público de jeito nenhum.
+7. **Rollback (fechar o link):** `docker compose up -d` sem o
+   `compose.publico.yaml` (o Caddy sai), `ufw delete allow 80,443/tcp`
+   e voltar ao túnel SSH. Nada de dado se perde.
 
 **Domínio próprio no futuro é só trocar o endereço:** comprar o domínio,
 apontar um subdomínio dele (ex.: `painel.seudominio.com.br`) para o IP da

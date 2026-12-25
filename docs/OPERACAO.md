@@ -297,6 +297,30 @@ WhatsApp ([`REGRAS.md`](REGRAS.md), regra 45).
    configuração, histórico e WhatsApp conectado. Rodar simulação antes
    de liberar envio real.
 
+### Atualização automática a partir do GitHub (vigia, 25/12/2026)
+
+Decisão da Suelen: parar de baixar pacotes na mão. Como o agente não
+tem acesso de entrada à VPS, quem puxa é a própria VPS.
+
+- Instalar uma vez, na pasta `vps/`:
+  `./instalar-atualizacao-automatica.sh` — agenda o vigia a cada
+  15 minutos (systemd timer; cron se não houver systemd), instala o
+  `git` se faltar e confere o GitHub sem aplicar nada.
+- O vigia (`vps/atualizar-do-github.sh`) busca o repositório público
+  (sem token), compara o commit e, havendo novidade, copia o código
+  por cima preservando `.env`, backups e volumes, e roda o
+  `./atualizar.sh` de sempre (pré-voo + backup). Commit só é marcado
+  como aplicado depois que a atualização termina verde; falha tenta
+  de novo no próximo ciclo, sem derrubar os serviços.
+- **Não atualiza dentro da janela de envio** (seg–sáb, 8h–18h,
+  America/Recife): commit novo entra à noite ou no domingo. Para
+  aplicar na hora, manualmente: `./atualizar-do-github.sh --agora`.
+  Só comparar, sem aplicar: `--verificar`.
+- Log e estado em `vps/.atualizacao-automatica/` (`atualizacao.log`,
+  `commit-aplicado`, `ultimo-resultado`), fora do Git.
+- Desligar/revogar: `./instalar-atualizacao-automatica.sh --remover`
+  (remove timer/cron; código, configurações e serviços intactos).
+
 ## Se a sessão do WhatsApp cair
 
 Sintoma: alerta no painel (sessão não está `WORKING` ou número não
