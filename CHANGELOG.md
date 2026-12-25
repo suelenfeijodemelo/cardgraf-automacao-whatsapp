@@ -5,6 +5,21 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/).
 
 ## [Não publicado]
 
+### Adicionado — branch dev e regras de desenvolvimento (25/12/2026)
+
+- Etapa 0 do plano aprovado pela Suelen: branch `dev` criada a
+  partir da `main` atual como sala de testes; a `main` segue sendo
+  produção e é a única que o vigia da VPS aplica.
+- Regras novas registradas em `AGENTS.md` e `docs/REGRAS.md`:
+  separação backend/frontend, orientações gerais de
+  desenvolvimento, apresentação de cada módulo antes de implementar
+  (arquivos, tabelas, impacto e teste), etapas pequenas e
+  verificáveis, testes unitários e de integração após cada
+  implementação, documentação na mesma rodada, nada concluído sem
+  teste real, estudo em `docs/estudo/` separado da principal e
+  comentários de código um arquivo por vez sem alterar lógica.
+- Nenhum código, tabela ou comportamento mudou nesta etapa.
+
 ### Adicionado — vigia de atualização automática a partir do GitHub (25/12/2026)
 
 - Pedido da Suelen: parar de baixar pacotes na mão a cada alteração.

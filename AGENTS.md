@@ -275,3 +275,60 @@ Ao terminar qualquer mudança, relate:
     no JSON; workflow Published com Path errado responde 404 ao
     painel. Conferir o Path no nó e publicar de novo faz parte do
     roteiro de importação.
+
+## Regras de desenvolvimento (decisão da Suelen, 25/12/2026)
+
+Valem para qualquer agente de IA ou pessoa trabalhando neste repositório,
+no mesmo padrão do Sistema de Pedidos CardGraf:
+
+### Branch dev e produção
+
+- Trabalho novo entra na branch **`dev`**, em commits por tema em
+  português. A branch **`main`** é produção: é ela que o vigia da VPS
+  lê e aplica sozinho fora da janela de envio.
+- Promoção `dev` → `main` só com aprovação da Suelen, após suíte verde,
+  documentação atualizada e teste real dela. Correção urgente pode ir
+  direto na `main` com registro no `CHANGELOG.md`, voltando depois
+  para a `dev` para não divergir.
+- Separação backend/frontend é regra: backend em `painel/api/`
+  (rotas, serviços, repositório, DTOs, regras), frontend em
+  `painel/web/` (tela estática). O navegador nunca fala direto com
+  API, WAHA, n8n ou banco; quem conversa é o nginx do painel-web.
+
+### Antes de implementar qualquer funcionalidade
+
+1. Analisar a arquitetura atual do projeto.
+2. Identificar módulos, componentes, serviços, rotas, banco de dados
+   e dependências envolvidos.
+3. Verificar se já existe funcionalidade semelhante.
+4. Preservar as funcionalidades que estão funcionando.
+5. Não alterar regras existentes sem antes explicar o impacto.
+6. Não alterar vários módulos simultaneamente sem necessidade.
+7. Trabalhar por etapas pequenas e verificáveis.
+8. Executar os testes após cada implementação.
+9. Documentar as alterações realizadas.
+10. Não considerar funcionalidade concluída sem testar o
+    funcionamento real.
+
+Antes de começar cada módulo, apresentar para aprovação da Suelen:
+o que será alterado, quais arquivos serão modificados, quais tabelas
+do banco poderão ser afetadas, quais funcionalidades existentes
+poderão sofrer impacto e como será realizado o teste.
+
+### Testes
+
+- Testes unitários e de integração fazem parte da entrega, não são
+  opcionais: `npm --prefix painel test` verde após cada etapa.
+- Erro corrigido ganha teste de regressão. Teste que só procura
+  palavra no código não prova tela nem fluxo real.
+
+### Estudo e comentários
+
+- Material de estudo fica separado da versão principal, em
+  `docs/estudo/` (mapa e dicionário em linguagem simples).
+- Comentários de estudo: um arquivo por vez, em português simples,
+  sem alterar nenhuma lógica — no topo para que serve, quem chama e
+  o que chama; em cada função o que recebe, o que devolve e um
+  exemplo; dentro, o porquê das regras e os cuidados, não o óbvio.
+  Ao terminar, rodar a suíte e confirmar por diff que só comentários
+  mudaram.

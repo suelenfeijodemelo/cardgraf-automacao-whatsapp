@@ -340,3 +340,44 @@ esse risco.
     sem ler QR/código de pareamento no celular** — nenhum truque
     contorna isso com segurança; backup velho de sessão revogada não
     revive.
+
+## Regras de desenvolvimento (decisão da Suelen, 25/12/2026)
+
+Estas regras valem para agentes de IA e pessoas trabalhando no
+projeto, no padrão do Sistema de Pedidos CardGraf. O resumo
+operacional está no `AGENTS.md`; aqui fica o registro da decisão.
+
+1. **Branch `dev` é a sala de testes; `main` é produção.** Trabalho
+   novo entra na `dev` em commits por tema em português. A VPS, pelo
+   vigia, só lê e aplica a `main`. Promoção `dev` → `main` só com
+   aprovação da Suelen, suíte verde, documentação atualizada e
+   teste real dela.
+2. **Backend e frontend separados.** Backend em `painel/api/`
+   (rotas, serviços, repositório, DTOs e regras puras), frontend em
+   `painel/web/` (tela estática servida pelo nginx, que repassa
+   `/api/` na rede interna). Facilidade de manutenção é critério de
+   aceite, não enfeite.
+3. **Antes de implementar:** analisar a arquitetura atual;
+   identificar módulos, componentes, serviços, rotas, banco e
+   dependências; verificar se já existe algo semelhante; preservar
+   o que funciona; não alterar regra existente sem explicar o
+   impacto antes; não mexer em vários módulos ao mesmo tempo sem
+   necessidade.
+4. **Apresentar cada módulo antes de começar:** o que será alterado,
+   arquivos modificados, tabelas do banco afetadas, funcionalidades
+   que podem sofrer impacto e como será o teste. Só implementar
+   após o OK da Suelen.
+5. **Etapas pequenas e verificáveis**, com testes unitários e de
+   integração executados após cada implementação e documentação
+   atualizada na mesma rodada.
+6. **Nada é concluído sem teste real.** Suíte verde não substitui a
+   prova no ambiente dela (painel, celular, VPS) quando a mudança
+   toca tela, fluxo ou operação.
+7. **Estudo separado da versão principal:** mapa, dicionário e
+   comentários de aprendizado vivem em `docs/estudo/` e na branch
+   `dev`, sem misturar com produção.
+8. **Comentários de código, um arquivo por vez**, em português
+   simples e sem alterar lógica: topo com para que serve, quem
+   chama e o que chama; função com o que recebe, devolve e exemplo;
+   dentro, o porquê das regras. Confirmar por diff que só
+   comentários mudaram e rodar a suíte ao final.
