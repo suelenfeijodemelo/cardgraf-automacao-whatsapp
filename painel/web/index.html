@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<!-- CardGraf SG — tela do painel da automação (painel/web/).
+     Só mostra e pede: nenhuma regra de negócio nem segredo aqui; quem
+     decide e confere é a API (painel/api/). Comportamento em app.js,
+     visual em style.css. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CardGraf SG — Painel da automação</title>
+<link rel="stylesheet" href="style.css?v=20261221-janela-sessao">
+</head>
+<body>
+
+<section id="tela-login" class="login oculto">
+  <div class="login-caixa">
+    <h1>CardGraf SG</h1>
+    <p class="subtitulo">Painel da automação de prospecção</p>
+    <form id="form-login">
+      <label>Usuário
+        <input id="login-usuario" autocomplete="username" required>
+      </label>
+      <label>Senha
+        <input id="login-senha" type="password" autocomplete="current-password" required>
+      </label>
+      <label id="login-codigo-rotulo" class="oculto">Código 2FA (aplicativo ou recuperação)
+        <input id="login-codigo" inputmode="numeric" autocomplete="one-time-code"
+          placeholder="6 dígitos">
+      </label>
+      <p id="login-erro" class="erro oculto"></p>
+      <button type="submit" class="botao principal grande">Entrar</button>
+    </form>
+  </div>
+</section>
+
+<div id="app" class="oculto">
+  <header>
+    <div>
+      <strong>CardGraf SG</strong>
+      <span class="subtitulo">Automação de prospecção</span>
+    </div>
+    <button id="botao-sair" class="botao discreto">Sair</button>
+  </header>
+
+  <main>
+    <section id="aba-inicio" class="aba">
+      <div id="alerta" class="alerta oculto"></div>
+
+      <div class="cartao" id="cartao-saude">
+        <h2>Saúde dos serviços</h2>
+        <p id="saude-resumo" class="destaque">Conferindo…</p>
+        <div id="saude-detalhe" class="detalhe"></div>
+        <div class="botoes">
+          <button id="botao-saude" class="botao">Conferir de novo</button>
+        </div>
+      </div>
+
+      <div class="cartao" id="cartao-whatsapp">
+        <h2>Sessão do WhatsApp</h2>
+        <p id="wa-status" class="destaque">Conferindo…</p>
+        <p id="wa-detalhe" class="detalhe"></p>
+        <div id="wa-qr-caixa" class="previa oculto">
+          <p class="detalhe">Leia este QR Code com o WhatsApp do número
+            da automação (Configurações → Aparelhos conectados →
+            Conectar um aparelho). Ele expira rápido: se não ler,
+            toque em “Atualizar QR Code”.</p>
+          <img id="wa-qr" alt="QR Code para conectar o WhatsApp"
+            style="max-width:260px;width:100%;border-radius:10px;background:#fff">
+          <div class="botoes">
+            <button id="botao-wa-qr-atualizar" class="botao">Atualizar QR Code</button>
+          </div>
+        </div>
+        <div class="botoes">
+          <button id="botao-wa-iniciar" class="botao">Iniciar sessão</button>
+          <button id="botao-wa-reconectar" class="botao principal">Reconectar</button>
+          <button id="botao-wa-reiniciar" class="botao">Reiniciar</button>
+          <button id="botao-wa-parar" class="botao perigo">Parar sessão</button>
+        </div>
+        <p class="detalhe">Parar a sessão desconecta o WhatsApp da
+          automação: nada é enviado nem respondido até iniciar de novo
+          e o status voltar a “Conectado”.</p>
+        <p id="wa-aviso" class="aviso oculto"></p>
+      </div>
+
+      <div class="cartao" id="cartao-janela-envio">
+        <h2>Janela de envio</h2>
+        <p id="janela-atual" class="destaque">Conferindo…</p>
+        <p id="janela-detalhe" class="detalhe"></p>
+        <p class="detalhe">Envio real (prospecção, promoções e o
+          agendamento das 9h) só sai dentro desta janela, no horário
+          de Recife. Simulação e teste de fluxo continuam liberados
+          fora dela.</p>
+        <fieldset class="dias-semana">
+          <legend>Dias da semana</legend>
+          <label><input type="checkbox" class="janela-dia" value="1"> seg</label>
+          <label><input type="checkbox" class="janela-dia" value="2"> ter</label>
+          <label><input type="checkbox" class="janela-dia" value="3"> qua</label>
+          <label><input type="checkbox" class="janela-dia" value="4"> qui</label>
+          <label><input type="checkbox" class="janela-dia" value="5"> sex</label>
+          <label><input type="checkbox" class="janela-dia" value="6"> sáb</label>
+          <label><input type="checkbox" class="janela-dia" value="0"> dom</label>
+        </fieldset>
+        <div class="grade">
+          <label>Hora de início
+            <select id="janela-hora-inicio"></select>
+          </label>
+          <label>Hora de fim
+            <select id="janela-hora-fim"></select>
+          </label>
+        </div>
+        <div class="botoes">
+          <button id="botao-salvar-janela" class="botao principal">Salvar janela de envio</button>
+        </div>
+        <p id="janela-aviso" class="aviso oculto"></p>
+      </div>
+
+      <div class="grade">
+        <div class="cartao">
+          <h2>Modo</h2>
+          <p id="modo-atual" class="destaque">—</p>
+          <p id="modo-detalhe" class="detalhe"></p>
+        </div>
+        <div class="cartao">
+          <h2>Hoje (limite global)</h2>
+          <p id="enviadas-hoje" class="destaque">—</p>
+          <p id="limite-global-detalhe" class="detalhe">prospecção + promoções, até 15/dia</p>
+        </div>
+        <div class="cartao">
+          <h2>Agendamento</h2>
+          <p id="agendamento-atual" class="destaque">—</p>
+          <p id="agendamento-detalhe" class="detalhe"></p>
+        </div>
+        <div class="cartao">
+          <h2>Última execução</h2>
+          <p id="ultima-execucao" class="destaque">—</p>
+          <p id="ultima-detalhe" class="detalhe"></p>
+        </div>
+      </div>
+
+      <div class="cartao" id="cartao-envios-reais">
+        <h2>Envios reais</h2>
+        <div class="interruptor-linha">
+          <div>
+            <p id="envios-reais-atual" class="destaque">Desligados</p>
+            <p id="envios-reais-detalhe" class="detalhe">Com o interruptor desligado,
+              tudo roda em simulação: lista a fila, sem enviar nem marcar.</p>
+          </div>
+          <button id="botao-envios-reais" class="interruptor" role="switch"
+            aria-checked="false" aria-label="Ativar envios reais"><span></span></button>
+        </div>
+        <p class="detalhe">Ligado, o envio é automático no modo escolhido
+          (teste com 1 ou até 15), às 9h nos dias da janela de envio
+          pelo agendamento e no
+          “Executar agora” — sem precisar digitar confirmação. Desligar
+          volta tudo para simulação na hora.</p>
+      </div>
+
+      <div class="cartao" id="cartao-resposta-automatica">
+        <h2>Resposta automática</h2>
+        <div class="interruptor-linha">
+          <div>
+            <p id="resposta-automatica-atual" class="destaque">Desligada</p>
+            <p id="resposta-automatica-detalhe" class="detalhe">Quando uma loja que
+              recebeu a prospecção responder, a automação pede o pedido, de onde é
+              e se já tem a arte pronta — e encaminha a resposta com protocolo
+              para o número da CardGraf.</p>
+          </div>
+          <button id="botao-resposta-automatica" class="interruptor" role="switch"
+            aria-checked="false" aria-label="Ativar resposta automática"><span></span></button>
+        </div>
+        <p id="resposta-automatica-numeros" class="detalhe"></p>
+      </div>
+
+      <div class="cartao" id="cartao-funil">
+        <h2>Funil</h2>
+        <p id="funil-resumo" class="destaque">—</p>
+        <div id="funil-detalhe" class="detalhe"></div>
+        <p class="detalhe">Orçamento e pedido são marcação manual por
+          protocolo (aba Histórico). Teste de fluxo não entra no funil.</p>
+      </div>
+
+      <div class="cartao" id="cartao-alertas">
+        <h2>Alertas por e-mail</h2>
+        <p id="alertas-status" class="destaque">Conferindo…</p>
+        <p id="alertas-detalhe" class="detalhe"></p>
+        <div class="botoes">
+          <button id="botao-testar-alerta" class="botao">Testar alerta</button>
+        </div>
+        <p id="alertas-aviso" class="aviso oculto"></p>
+      </div>
+
+      <div class="cartao oculto" id="cartao-campanha-pausada">
+        <h2>⚠️ Campanha pausada automaticamente</h2>
+        <p id="campanha-pausa-motivo" class="detalhe"></p>
+        <div class="botoes">
+          <button id="botao-retomar-campanha" class="botao principal">Retomar campanha</button>
+        </div>
+        <p id="campanha-aviso" class="aviso oculto"></p>
+      </div>
+
+      <div class="cartao" id="cartao-testar-fluxo">
+        <h2>🧪 Testar fluxo completo</h2>
+        <p class="detalhe">Teste com um celular seu (ex.: um aparelho de casa):
+          o painel envia a mensagem de prospecção para o número digitado e,
+          quando esse celular responder, ele recebe o “aguarde um momento”
+          com as 3 perguntas; ao mandar os detalhes, gera protocolo e
+          encaminha para o número da CardGraf — exatamente o fluxo real.
+          É só um teste: <strong>não conta no limite de 15, não marca loja
+          nenhuma</strong> e funciona fora do horário comercial. Precisa da
+          resposta automática ligada e do WhatsApp conectado.</p>
+        <label>Número do celular de teste (DDD + número)
+          <input id="teste-numero" inputmode="tel" autocomplete="off"
+            placeholder="Ex.: 81999998888">
+        </label>
+        <div class="botoes">
+          <button id="botao-testar-fluxo" class="botao principal">Testar fluxo</button>
+        </div>
+        <p id="teste-aviso" class="aviso oculto"></p>
+      </div>
+
+      <div class="cartao" id="cartao-seguranca">
+        <h2>Segurança — 2FA (opcional)</h2>
+        <p id="seguranca-status" class="destaque">Conferindo…</p>
+        <p class="detalhe">Com o 2FA ativado, o login pede também o código
+          de 6 dígitos do aplicativo autenticador. Sem ativar, nada muda.
+          Ativar e desativar exigem a senha atual.</p>
+        <label>Senha atual
+          <input id="seguranca-senha" type="password" autocomplete="current-password">
+        </label>
+        <div id="seguranca-pendente" class="oculto">
+          <p class="detalhe">Cadastre este segredo no aplicativo autenticador
+            (conta manual, tipo “baseada em tempo”), depois confirme com o código:</p>
+          <p><code id="seguranca-segredo"></code></p>
+          <p class="detalhe" id="seguranca-uri"></p>
+        </div>
+        <label>Código do aplicativo ou de recuperação
+          <input id="seguranca-codigo" inputmode="numeric" autocomplete="one-time-code"
+            placeholder="6 dígitos">
+        </label>
+        <div class="botoes">
+          <button id="botao-2fa-iniciar" class="botao">Ativar 2FA</button>
+          <button id="botao-2fa-confirmar" class="botao principal oculto">Confirmar ativação</button>
+          <button id="botao-2fa-desativar" class="botao perigo oculto">Desativar 2FA</button>
+        </div>
+        <div id="seguranca-recuperacao" class="oculto">
+          <p class="alerta">Códigos de recuperação (uso único) — guarde fora do
+            celular, eles não aparecem de novo:</p>
+          <p><code id="seguranca-codigos"></code></p>
+        </div>
+        <p id="seguranca-aviso" class="aviso oculto"></p>
+      </div>
+
+      <div class="cartao">
+        <h2>Comandos</h2>
+        <div class="botoes">
+          <button id="botao-pausar" class="botao">Pausar</button>
+          <button id="botao-agendamento" class="botao">Ligar agendamento</button>
+          <button id="botao-executar" class="botao principal">Executar agora</button>
+        </div>
+        <h3>Alternar modo</h3>
+        <div class="botoes" id="botoes-modo">
+          <button data-modo="simulacao" class="botao">Simulação</button>
+          <button data-modo="teste1" class="botao">Teste com 1</button>
+          <button data-modo="quinze" class="botao perigo">Liberar 15</button>
+        </div>
+        <p class="detalhe" id="comandos-janela">Envio real só acontece com o interruptor de envios
+          reais ligado, dentro da janela de envio (padrão seg–sáb, 8h–18h,
+          Recife), até o limite do modo, com
+          pausa de 60–120s entre lojas. Simulação nunca envia nem marca.</p>
+        <p id="acao-aviso" class="aviso oculto"></p>
+      </div>
+
+    </section>
+
+    <section id="aba-fila" class="aba oculto">
+      <div class="cartao">
+        <h2>Próximas da fila</h2>
+        <p id="fila-resumo" class="detalhe">Carregando…</p>
+        <ol id="fila-lista" class="lista"></ol>
+        <div id="fila-ignoradas"></div>
+        <button id="botao-atualizar-fila" class="botao">Atualizar fila</button>
+      </div>
+    </section>
+
+    <section id="aba-historico" class="aba oculto">
+      <div class="cartao">
+        <h2>Respostas da prospecção</h2>
+        <p id="historico-aviso" class="aviso oculto"></p>
+        <div id="respostas-lista"></div>
+        <h2>Fila de envios (idempotente)</h2>
+        <p class="detalhe">Estados: pendente, enviando, aceito, marcado,
+          falhou e <strong>incerto</strong> (pode ter saído: confira e
+          resolva aqui — nunca reenvia sozinho).</p>
+        <div id="fila-envios-lista"></div>
+        <h2>Quem pediu SAIR (opt-out central)</h2>
+        <p class="detalhe">Vale para prospecção e promoções, para sempre.</p>
+        <div id="optouts-lista"></div>
+        <h2>Protocolos — orçamento/pedido</h2>
+        <div id="funil-protocolos"></div>
+        <h2>Histórico de execuções</h2>
+        <div id="historico-lista"></div>
+        <h2>Auditoria recente</h2>
+        <p class="detalhe">Acessos e operações administrativas (login,
+          interruptores, modo, mensagem, listas, promoções, 2FA e alertas
+          de saúde). Sem senha, código ou conteúdo de mensagem.</p>
+        <div id="auditoria-lista"></div>
+        <button id="botao-atualizar-historico" class="botao">Atualizar</button>
+      </div>
+    </section>
+
+    <section id="aba-mensagem" class="aba oculto">
+      <div class="cartao">
+        <h2>Mensagem de prospecção</h2>
+        <p class="detalhe">Se salvar um texto aqui, ele vira a mensagem padrão de todos
+          os próximos envios. Use <code>{nome}</code> para o nome da loja.
+          Deixe vazio para voltar às mensagens cadastradas por loja no sistema de gestão.
+          A frase “responda SAIR” entra sozinha no fim, se não estiver no texto.</p>
+        <textarea id="mensagem-texto" rows="12" placeholder="Olá! Tudo bem? Meu nome é Suelen, sou atendente da CARDGRAF…"></textarea>
+        <h3>Prévia no WhatsApp</h3>
+        <div class="previa"><div class="bolha" id="mensagem-previa"></div></div>
+        <p id="mensagem-exemplo" class="detalhe"></p>
+        <div class="botoes">
+          <button id="botao-salvar-mensagem" class="botao principal">Salvar mensagem padrão</button>
+          <button id="botao-aplicar-todas" class="botao perigo">Gravar no cadastro de todas as lojas</button>
+        </div>
+        <p class="detalhe">Gravar em todas altera o sistema de gestão (com backup automático
+          das mensagens antigas na VPS). Depois de trocar a mensagem, rode simulação e
+          teste com 1 antes de liberar os 15.</p>
+        <p id="mensagem-aviso" class="aviso oculto"></p>
+      </div>
+
+      <div class="cartao">
+        <h2>Imagem ou PDF junto da mensagem</h2>
+        <p class="detalhe">Opcional: uma imagem (JPG, PNG ou WebP) ou um PDF
+          de até <strong>5 MB</strong> vai junto da mensagem de prospecção,
+          com o texto como legenda — no teste de fluxo e nos envios do
+          workflow. Se o anexo falhar no envio, nada é marcado como enviado
+          e o motivo fica registrado.</p>
+        <p id="anexo-atual" class="detalhe">Nenhum anexo salvo.</p>
+        <div id="anexo-previa-caixa" class="previa oculto">
+          <img id="anexo-previa" alt="Prévia do anexo da mensagem"
+            style="max-width:100%;border-radius:10px">
+        </div>
+        <label>Escolher imagem ou PDF
+          <input id="anexo-arquivo" type="file"
+            accept="image/jpeg,image/png,image/webp,application/pdf">
+        </label>
+        <div class="botoes">
+          <button id="botao-salvar-anexo" class="botao principal">Salvar anexo</button>
+          <button id="botao-remover-anexo" class="botao perigo">Remover anexo</button>
+        </div>
+        <p id="anexo-aviso" class="aviso oculto"></p>
+      </div>
+
+      <div class="cartao">
+        <h2>Mensagem da resposta automática</h2>
+        <p class="detalhe">Enviada quando a loja responde à prospecção. Deixe vazio
+          para usar o texto padrão. Use <code>{nome}</code> para o nome da loja.
+          O número de encaminhamento recebe a resposta do cliente com o
+          protocolo; deixe vazio para usar o configurado na instalação.</p>
+        <textarea id="resposta-texto" rows="9"></textarea>
+        <label>Número de encaminhamento (DDD + número)
+          <input id="resposta-numero" inputmode="tel" placeholder="Ex.: 81999998888">
+        </label>
+        <p id="resposta-numero-efetivo" class="detalhe"></p>
+        <div class="botoes">
+          <button id="botao-salvar-resposta" class="botao principal">Salvar resposta automática</button>
+        </div>
+        <p id="resposta-aviso" class="aviso oculto"></p>
+      </div>
+
+      <div class="cartao">
+        <h2>Menu numerado e pausa por SAIR</h2>
+        <p class="detalhe">Menu numerado é opcional: ligado, a primeira
+          resposta recebe opções 1/2/3; desligado, vale o fluxo atual
+          das 3 perguntas. A pausa automática para a campanha se os
+          SAIR passarem do percentual configurado.</p>
+        <label class="detalhe"><input id="menu-ativo" type="checkbox"
+          style="width:auto"> Ligar menu numerado</label>
+        <label>Texto do menu (vazio = padrão)
+          <textarea id="menu-texto" rows="6"
+            placeholder="1) Orçamento  2) Pedido  3) Outra dúvida"></textarea>
+        </label>
+        <label>Pausar se SAIR passar de (% das enviadas)
+          <input id="pausa-percentual" type="number" min="1" max="100">
+        </label>
+        <label>Mínimo de envios para a pausa valer
+          <input id="pausa-minimo" type="number" min="1" max="1000">
+        </label>
+        <div class="botoes">
+          <button id="botao-salvar-campanha" class="botao principal">Salvar menu e pausa</button>
+        </div>
+        <p id="campanha-config-aviso" class="aviso oculto"></p>
+      </div>
+    </section>
+    <section id="aba-promocoes" class="aba oculto">
+      <div class="cartao">
+        <h2>Promoções</h2>
+        <p id="promocoes-limite" class="destaque">—</p>
+        <p class="detalhe">Limite <strong>global de 15 envios por dia</strong>:
+          prospecção + promoções somadas (data de Recife). Só sai com os envios
+          reais ligados e dentro da janela de envio
+          (<span id="promocoes-janela">padrão seg–sáb, 8h–18h</span>),
+          com pausa de 60–120s entre envios.
+          Quem respondeu SAIR nunca mais recebe.</p>
+        <p class="alerta">⚠️ Use só com contatos que autorizaram receber
+          promoções da CardGraf. Enviar para quem não autorizou pode gerar
+          denúncia de spam e <strong>bloquear o número</strong> — o WAHA não
+          é a API oficial do WhatsApp.</p>
+        <p id="promocoes-aviso" class="aviso oculto"></p>
+        <div id="promocoes-listas"></div>
+      </div>
+
+      <div class="cartao">
+        <h2 id="lista-form-titulo">Nova lista de promoção</h2>
+        <input id="lista-id" type="hidden">
+        <label>Nome da lista
+          <input id="lista-nome" placeholder="Ex.: Clientes de dezembro">
+        </label>
+        <label>Mensagem da promoção
+          <textarea id="lista-mensagem" rows="6"
+            placeholder="Olá! Promoção da CardGraf SG…"></textarea>
+        </label>
+        <p class="detalhe">A frase “responda SAIR” entra sozinha no fim,
+          se não estiver no texto.</p>
+        <label>Números (um por linha, ou separados por vírgula)
+          <textarea id="lista-numeros" rows="8"
+            placeholder="81999998888&#10;81988887777"></textarea>
+        </label>
+        <label>Ou importar CSV simples (nome;telefone)
+          <input id="lista-csv" type="file" accept=".csv,.txt,text/csv,text/plain">
+        </label>
+        <label>Imagem ou PDF da campanha (opcional, até 5 MB)
+          <input id="lista-anexo" type="file"
+            accept="image/jpeg,image/png,image/webp,application/pdf">
+        </label>
+        <p id="lista-anexo-atual" class="detalhe"></p>
+        <label class="detalhe"><input id="lista-remover-anexo" type="checkbox"
+          style="width:auto"> Remover o anexo ao salvar</label>
+        <div class="botoes">
+          <button id="botao-salvar-lista" class="botao principal">Salvar lista</button>
+          <button id="botao-cancelar-lista" class="botao">Limpar formulário</button>
+        </div>
+        <p id="lista-aviso" class="aviso oculto"></p>
+      </div>
+
+      <div class="cartao">
+        <h2>Histórico de promoções</h2>
+        <div id="promocoes-historico"></div>
+        <button id="botao-atualizar-promocoes" class="botao">Atualizar</button>
+      </div>
+    </section>
+  </main>
+
+  <nav class="abas">
+    <button data-aba="inicio" class="ativa">Início</button>
+    <button data-aba="fila">Fila</button>
+    <button data-aba="historico">Histórico</button>
+    <button data-aba="mensagem">Mensagem</button>
+    <button data-aba="promocoes">Promoções</button>
+  </nav>
+</div>
+
+<div id="modal" class="modal oculto" role="dialog" aria-modal="true">
+  <div class="modal-caixa">
+    <h2 id="modal-titulo"></h2>
+    <p id="modal-texto"></p>
+    <label id="modal-campo-rotulo" class="oculto">Digite <strong id="modal-palavra"></strong> para confirmar
+      <input id="modal-campo" autocomplete="off">
+    </label>
+    <div class="botoes">
+      <button id="modal-cancelar" class="botao">Cancelar</button>
+      <button id="modal-confirmar" class="botao principal">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js?v=20261221-janela-sessao"></script>
+</body>
+</html>

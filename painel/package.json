@@ -1,0 +1,21 @@
+{
+  "description": "Painel de gerenciamento da automação n8n + WAHA da CardGraf SG (Node + PostgreSQL; única dependência: driver pg)",
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "api/server.js",
+  "name": "cardgraf-painel-automacao",
+  "private": true,
+  "scripts": {
+    "start": "node api/server.js",
+    "teste": "node testes/unitarios.js && node testes/workflow.js && node testes/banco.js && node testes/falhas.js && node testes/mock-e-teste.js",
+    "test": "node testes/unitarios.js && node testes/workflow.js && node testes/banco.js && node testes/falhas.js && node testes/mock-e-teste.js"
+  },
+  "version": "1.0.0",
+  "dependencies": {
+    "pg": "8.16.3"
+  },
+  "devDependencies": {
+    "pg-mem": "3.0.5"
+  }
+}
