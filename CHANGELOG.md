@@ -5,6 +5,23 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/).
 
 ## [Não publicado]
 
+### Adicionado — mapa e dicionário de estudo (25/12/2026)
+
+- Etapa 1 do plano aprovado pela Suelen: `docs/estudo/MAPA.md` em
+  linguagem simples — o que cada pasta faz (frontend em
+  `painel/web/`, backend em `painel/api/`, testes, `vps/`,
+  `notebook/`, `scripts/`, `docs/`), tabela de onde alterar cada
+  funcionalidade, relação frontend/backend, fluxo de comunicação
+  (prospecção, resposta automática, uso do painel), estrutura do
+  banco com as 17 tabelas e dicionário de termos (API, rota,
+  service, repository, migration, token, hash, autenticação,
+  autorização, 2FA/TOTP, webhook, workflow, container, teste
+  unitário, teste de integração, mock, idempotência, opt-out,
+  branch/commit, falha fechada).
+- Índice em `docs/MANUAL.md` ganhou a seção "Para estudar o
+  projeto". Nenhum código, tabela ou comportamento mudou nesta
+  etapa; trabalho na branch `dev`, sem tocar na `main` nem na VPS.
+
 ### Adicionado — branch dev e regras de desenvolvimento (25/12/2026)
 
 - Etapa 0 do plano aprovado pela Suelen: branch `dev` criada a

@@ -67,6 +67,16 @@ Cada assunto mora num documento só; aqui fica o mapa para achar rápido.
   investigar um problema do zero; o que ainda depende de validação no
   aparelho/servidor real está marcado como pendente.
 
+## Para estudar o projeto
+
+- [`estudo/MAPA.md`](estudo/MAPA.md) — **mapa e dicionário de
+  estudo** em linguagem simples: o que cada pasta faz, onde alterar
+  cada funcionalidade, relação frontend/backend, fluxo de
+  comunicação, as 17 tabelas do banco e o significado dos termos
+  (API, rota, service, repository, migration, token, autenticação,
+  autorização, testes). Material de aprendizado, separado da versão
+  principal; comentários de código entram um arquivo por vez.
+
 ## Histórico e visão geral
 
 - [`../README.md`](../README.md) — visão geral estilo portfólio:
@@ -86,6 +96,7 @@ Cada assunto mora num documento só; aqui fica o mapa para achar rápido.
 | "Quero zerar os dados do painel" | Não há botão no painel; manutenção em [`OPERACAO.md`](OPERACAO.md#limpeza-operacional-de-manutenção-fora-do-painel) |
 | "Deu um erro que já vi antes" | [`ERROS-E-CORRECOES.md`](ERROS-E-CORRECOES.md) |
 | "Vou mexer no código" | [`../AGENTS.md`](../AGENTS.md) e [`ARQUITETURA.md`](ARQUITETURA.md) |
+| "Quero entender/aprender o projeto" | [`estudo/MAPA.md`](estudo/MAPA.md) |
 | "Quais são as rotas da API?" | [`../README.md`](../README.md#api-do-painel) e [`postman/`](postman/) |
 | "Como abro o painel do celular, de qualquer lugar?" | [`ACESSO-PUBLICO-SEGURO.md`](ACESSO-PUBLICO-SEGURO.md) (Tunnel + Access) |
 | "Como ativo o 2FA / vejo a saúde e a auditoria?" | [`GUIA-PAINEL.md`](GUIA-PAINEL.md) e [`PAINEL.md`](PAINEL.md) |
