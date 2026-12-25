@@ -1,0 +1,1843 @@
+{
+  "info": {
+    "name": "CardGraf SG — API do painel da automação",
+    "description": "API do painel de gerenciamento da automação n8n + WAHA da CardGraf SG.\n\nAutenticação: rode primeiro 'Login' (com codigo2fa se o 2FA estiver ativo; saúde, auditoria e 2FA ficam no grupo 'Segurança, saúde e auditoria') — o Postman guarda o cookie de sessão (painel_sessao) automaticamente e o envia nas requisições seguintes para o mesmo domínio. Todo POST logado exige o cabeçalho x-painel: 1 (já incluído nas requisições).\n\nRotas internas e webhook usam token (variáveis painelToken e webhookToken do ambiente) e, na VPS, só respondem pela rede interna do Docker — pelo link público elas não são o caminho; servem para testar de dentro do servidor ou com túnel.\n\nErro sempre no envelope { erro, codigo, campo? } com código estável em pt-BR. Nenhum segredo, IP ou número real nesta coleção: preencha as variáveis só no seu Postman e nunca commite ambiente com senha/token preenchidos.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Autenticação",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "login"
+              ]
+            },
+            "description": "Entra no painel e recebe o cookie de sessão painel_sessao (HttpOnly, 7 dias). O Postman guarda o cookie automaticamente. Se o 2FA estiver ativo, preencha codigo2fa com o código do aplicativo ou um código de recuperação; sem ele a resposta é 401 2FA_NECESSARIO. Sem 2FA, deixe codigo2fa vazio. 5 senhas erradas bloqueiam por 15 minutos (MUITAS_TENTATIVAS). Pelo acesso público recomendado, o Cloudflare Access pede o código do e-mail antes — no Postman, prefira o túnel SSH (ambiente local).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuario\": \"{{usuario}}\",\n  \"senha\": \"{{senha}}\",\n  \"codigo\": \"{{codigo2fa}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "logout"
+              ]
+            },
+            "description": "Encerra a sessão atual e limpa o cookie.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Segurança, saúde e auditoria",
+      "item": [
+        {
+          "name": "Estado do 2FA",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguranca",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguranca"
+              ]
+            },
+            "description": "2FA ativo? Quantos códigos de recuperação restam? Nunca devolve o segredo TOTP."
+          }
+        },
+        {
+          "name": "2FA — iniciar ativação",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguranca/2fa/iniciar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguranca",
+                "2fa",
+                "iniciar"
+              ]
+            },
+            "description": "Começa a ativação do 2FA confirmando a senha atual. Devolve segredo/URI uma única vez: cadastre no aplicativo autenticador e confirme com o código. Não salve o segredo na coleção.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"senha\": \"{{senha}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "2FA — confirmar ativação",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguranca/2fa/confirmar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguranca",
+                "2fa",
+                "confirmar"
+              ]
+            },
+            "description": "Confirma a ativação com senha + primeiro código do aplicativo. Devolve os 8 códigos de recuperação de uso único, uma única vez: guarde fora do celular e nunca na coleção.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"senha\": \"{{senha}}\",\n  \"codigo\": \"{{codigo2fa}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "2FA — desativar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/seguranca/2fa/desativar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "seguranca",
+                "2fa",
+                "desativar"
+              ]
+            },
+            "description": "Desativa o 2FA com senha + código (aplicativo ou recuperação). O login volta a pedir só usuário e senha.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"senha\": \"{{senha}}\",\n  \"codigo\": \"{{codigo2fa}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Saúde dos serviços",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/saude",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "saude"
+              ]
+            },
+            "description": "Banco, sessão WAHA, n8n e gestão + alertas em linguagem simples (sessão caída, número divergente, encaminhamento pendente, agendamento sem execução)."
+          }
+        },
+        {
+          "name": "Auditoria recente",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auditoria",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auditoria"
+              ]
+            },
+            "description": "Últimos eventos de auditoria (login, interruptores, modo, mensagem, 2FA, alertas de saúde), sem senha, código ou conteúdo de mensagem."
+          }
+        },
+        {
+          "name": "Healthz (healthcheck)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/healthz",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "healthz"
+              ]
+            },
+            "description": "Saúde mínima para o healthcheck do Docker, sem login e sem detalhe interno."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Leitura",
+      "item": [
+        {
+          "name": "Resumo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resumo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resumo"
+              ]
+            },
+            "description": "WhatsApp/sessão, configuração, horário, enviadas hoje, última execução, resposta automática e pendências."
+          }
+        },
+        {
+          "name": "Fila",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fila",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fila"
+              ]
+            },
+            "description": "Próximas lojas da fila e ignoradas com o motivo."
+          }
+        },
+        {
+          "name": "Histórico",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/historico",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "historico"
+              ]
+            },
+            "description": "Execuções, respostas da prospecção e encaminhamentos pendentes."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Resposta automática e mensagem",
+      "item": [
+        {
+          "name": "Ler resposta automática",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/resposta-automatica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resposta-automatica"
+              ]
+            },
+            "description": "Texto atual, texto padrão e número de encaminhamento (salvo e efetivo)."
+          }
+        },
+        {
+          "name": "Salvar resposta automática",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/resposta-automatica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "resposta-automatica"
+              ]
+            },
+            "description": "Texto vazio volta ao padrão. numeroEncaminhamento vazio = aviso só no painel. Número inválido recusa nomeando o campo.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"texto\": \"\",\n  \"numeroEncaminhamento\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Ler mensagem padrão",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/mensagem",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mensagem"
+              ]
+            },
+            "description": "Mensagem padrão salva e um exemplo cadastrado em loja, para prévia."
+          }
+        },
+        {
+          "name": "Salvar mensagem padrão",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/mensagem",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mensagem"
+              ]
+            },
+            "description": "Use {nome} para o nome da loja. Texto vazio remove a padrão e voltam as mensagens por loja. Depois de salvar texto novo: simulação e teste com 1 antes de liberar os 15.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"texto\": \"Olá, {nome}! Somos a CardGraf SG, gráfica online de Recife. Trabalhamos com sacolas, cartões, banners e adesivos. Posso te mandar nosso catálogo?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Aplicar mensagem em todas as lojas",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/mensagem/aplicar-todas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mensagem",
+                "aplicar-todas"
+              ]
+            },
+            "description": "ATENÇÃO: reescreve a mensagem no cadastro de TODAS as lojas (backup automático das antigas antes). Exige a confirmação digitada TROCAR. Só rode com o texto já conferido em simulação.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"confirmacao\": \"TROCAR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Salvar anexo da mensagem (imagem/PDF até 5 MB)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-painel",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/mensagem/anexo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mensagem",
+                "anexo"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"anexo\": {\n    \"nome\": \"arte.png\",\n    \"tipoMime\": \"image/png\",\n    \"base64\": \"<base64-do-arquivo>\"\n  }\n}"
+            },
+            "description": "JPG/PNG/WebP ou PDF, validado pelo conteúdo. Vai com o texto como legenda."
+          }
+        },
+        {
+          "name": "Remover anexo da mensagem",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-painel",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/mensagem/anexo/remover",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mensagem",
+                "anexo",
+                "remover"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Conteúdo do anexo (prévia)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/mensagem/anexo/conteudo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mensagem",
+                "anexo",
+                "conteudo"
+              ]
+            },
+            "description": "Conteúdo do anexo atual para a prévia da tela (só logado). O arquivo mora no volume; o banco guarda os metadados."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ações",
+      "item": [
+        {
+          "name": "Pausar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/acoes/pausar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "acoes",
+                "pausar"
+              ]
+            },
+            "description": "Pausa a automação sem desligar os interruptores.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Retomar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/acoes/retomar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "acoes",
+                "retomar"
+              ]
+            },
+            "description": "Retoma a automação pausada.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Interruptor de envios reais",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/acoes/envios-reais",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "acoes",
+                "envios-reais"
+              ]
+            },
+            "description": "Interruptor principal: desligado, tudo roda em simulação; ligado (depois do ritual simulação → teste com 1 → 15), o envio é automático em horário comercial.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ativo\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Agendamento seg–sáb 9h",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/acoes/agendamento",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "acoes",
+                "agendamento"
+              ]
+            },
+            "description": "Liga/desliga o agendamento das 9h (quem comanda é o painel, não o Active do n8n).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ativo\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Interruptor da resposta automática",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/acoes/resposta-automatica",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "acoes",
+                "resposta-automatica"
+              ]
+            },
+            "description": "Liga/desliga a resposta automática a quem responde à prospecção. Nasce desligado.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ativo\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Modo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/acoes/modo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "acoes",
+                "modo"
+              ]
+            },
+            "description": "Modos: simulacao, teste1 ou quinze. Modo inválido recusa nomeando o campo modo.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"modo\": \"simulacao\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Executar agora",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/acoes/executar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "acoes",
+                "executar"
+              ]
+            },
+            "description": "Dispara o workflow na hora, no modo/interruptores atuais. Acompanhe pelo Histórico; não dispare de novo durante a rodada.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Testar fluxo completo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/acoes/testar-fluxo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "acoes",
+                "testar-fluxo"
+              ]
+            },
+            "description": "Envia a prospecção para um celular de teste digitado na hora (DDD + número, sem número real nesta coleção) e conduz a resposta pelo fluxo real, com encaminhamento marcado como teste. Exige resposta automática ligada e WhatsApp conectado. Não conta no limite de 15 nem marca loja.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"telefone\": \"DDDNUMERO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Reenviar encaminhamento",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1",
+                "description": "Proteção CSRF: obrigatório em POST logado"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/acoes/reenviar-encaminhamento",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "acoes",
+                "reenviar-encaminhamento"
+              ]
+            },
+            "description": "Reenvia o aviso com protocolo que ficou pendente (veja em Histórico). Se falhar de novo, o aviso continua guardado.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"protocolo\": \"CG-0001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Promoções (limite global 15/dia com a prospecção)",
+      "item": [
+        {
+          "name": "Promoções — listas, limite do dia e histórico",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-painel",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/promocoes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "promocoes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Promoções — criar lista",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-painel",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/promocoes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "promocoes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Clientes de dezembro\",\n  \"mensagem\": \"Promoção de dezembro na CardGraf SG!\",\n  \"numeros\": \"81900000000\\n81911111111\"\n}"
+            },
+            "description": "Números fictícios. Aceita colado um por linha ou CSV nome;telefone. Anexo opcional igual ao da mensagem."
+          }
+        },
+        {
+          "name": "Promoções — editar lista",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-painel",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/promocoes/{{listaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "promocoes",
+                "{{listaId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Clientes de dezembro\",\n  \"mensagem\": \"Promoção de dezembro na CardGraf SG!\",\n  \"numeros\": \"81900000000\",\n  \"removerAnexo\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "Promoções — excluir lista",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-painel",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/promocoes/{{listaId}}/excluir",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "promocoes",
+                "{{listaId}}",
+                "excluir"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "description": "O histórico de envios continua."
+          }
+        },
+        {
+          "name": "Promoções — enviar (até 15/dia no total)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-painel",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/promocoes/{{listaId}}/executar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "promocoes",
+                "{{listaId}}",
+                "executar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "description": "Exige envios reais ligados e janela de envio configurada no painel (padrão seg–sáb 8h–18h, Recife). Só contatos que autorizaram."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Internas (token, rede do Docker)",
+      "item": [
+        {
+          "name": "Configuração interna do workflow",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-painel-token",
+                "value": "{{painelToken}}",
+                "description": "Token interno do .env (PAINEL_TOKEN)"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/interno/config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "interno",
+                "config"
+              ]
+            },
+            "description": "O que o workflow consulta antes de enviar. Interruptor de envios reais desligado força simulacao: true. Na VPS só responde pela rede interna do Docker."
+          }
+        },
+        {
+          "name": "Registrar execução do workflow",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-painel-token",
+                "value": "{{painelToken}}",
+                "description": "Token interno do .env (PAINEL_TOKEN)"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/interno/execucao",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "interno",
+                "execucao"
+              ]
+            },
+            "description": "O workflow registra o resultado da rodada no histórico. Exemplo em simulação, sem dados reais.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origem\": \"manual\",\n  \"ok\": true,\n  \"simulacao\": true,\n  \"limite\": 15,\n  \"enviadas\": 0,\n  \"resultados\": [\n    {\n      \"id\": 1,\n      \"nome\": \"Loja Exemplo\",\n      \"telefone\": \"DDDNUMERO\",\n      \"resultado\": \"simulado\",\n      \"motivo\": null\n    }\n  ],\n  \"selecionadas\": [\n    {\n      \"id\": 1,\n      \"nome\": \"Loja Exemplo\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Webhook do WAHA (mensagem recebida, exemplo @lid)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "x-webhook-token",
+                "value": "{{webhookToken}}",
+                "description": "Token do webhook do .env (WAHA_WEBHOOK_TOKEN)"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/waha/webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "waha",
+                "webhook"
+              ]
+            },
+            "description": "Como o WAHA avisa o painel de uma mensagem recebida. Exemplo com remetente @lid (identidade oculta): o telefone real vem nos campos alternativos do payload. Na VPS só responde pela rede interna; use para entender o formato, não para simular cliente de verdade fora de teste combinado.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event\": \"message\",\n  \"session\": \"default\",\n  \"payload\": {\n    \"id\": \"exemplo-id-da-mensagem\",\n    \"from\": \"123456789012345@lid\",\n    \"fromMe\": false,\n    \"body\": \"Olá, tenho interesse!\",\n    \"_data\": {\n      \"key\": {\n        \"remoteJid\": \"123456789012345@lid\",\n        \"remoteJidAlt\": \"55DDD9XXXXXXXX@s.whatsapp.net\"\n      }\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Fases 1/2/3 — limite global, fila, alertas e funil",
+      "item": [
+        {
+          "name": "Uso do dia / fila de envios",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fila-envios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fila-envios"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Resolver item incerto",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/fila-envios/{{itemFilaId}}/resolver",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fila-envios",
+                "{{itemFilaId}}",
+                "resolver"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resolucao\": \"confirmado_marcado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "confirmado_enviado | confirmado_marcado | nao_enviado. Nunca reenvia."
+          }
+        },
+        {
+          "name": "Opt-outs centrais (SAIR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/optouts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "optouts"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Funil enviadas→pedidos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/funil",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "funil"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Marcar protocolo como orçamento/pedido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/funil/{{protocolo}}/marcar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "funil",
+                "{{protocolo}}",
+                "marcar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"campo\": \"orcamento\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Alertas por e-mail — estado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/alertas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "alertas"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Alertas por e-mail — testar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/alertas/testar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "alertas",
+                "testar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Menu numerado e pausa por SAIR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/configuracao-campanha",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "configuracao-campanha"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"menuAtivo\": false,\n  \"menuTexto\": \"\",\n  \"pausaPercentual\": 20,\n  \"pausaMinimoEnvios\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Retomar campanha pausada por SAIR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/campanha/retomar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "campanha",
+                "retomar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Interna — reservar envio (fila/limite global)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel-token",
+                "value": "{{painelToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/interno/fila/reservar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "interno",
+                "fila",
+                "reservar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origem\": \"prospeccao\",\n  \"referenciaId\": 1,\n  \"referenciaNome\": \"Loja Exemplo\",\n  \"telefone\": \"55DDD9XXXXXXXX\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Interna — transicionar item da fila",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel-token",
+                "value": "{{painelToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/interno/fila/{{itemFilaId}}/transicao",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "interno",
+                "fila",
+                "{{itemFilaId}}",
+                "transicao"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"para\": \"enviando\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Interna — consultar opt-out",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-painel-token",
+                "value": "{{painelToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/interno/optout?telefone=55DDD9XXXXXXXX",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "interno",
+                "optout?telefone=55DDD9XXXXXXXX"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Interna — status do backup",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel-token",
+                "value": "{{painelToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/interno/backup-status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "interno",
+                "backup-status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resultado\": \"sucesso\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Janela de envio e sessão do WhatsApp (21/12/2026)",
+      "item": [
+        {
+          "name": "Ver janela de envio",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/janela-envio",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "janela-envio"
+              ]
+            }
+          },
+          "description": "Janela atual (dias/horas Recife), descrição e dentro/fora agora. Exige login."
+        },
+        {
+          "name": "Salvar janela de envio",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/janela-envio",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "janela-envio"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"diasSemana\": [1, 2, 3, 4, 5, 6], \"horaInicio\": 8, \"horaFim\": 18}"
+            }
+          },
+          "description": "diasSemana 0=dom..6=sáb, pelo menos um dia, horaInicio<horaFim (fim até 24). Auditoria registrada."
+        },
+        {
+          "name": "Status da sessão do WhatsApp",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessao-whatsapp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessao-whatsapp"
+              ]
+            }
+          },
+          "description": "Status e número conectado/esperado, sem chave nem identificadores internos."
+        },
+        {
+          "name": "Reconectar sessão (plano B)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessao-whatsapp/reconectar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessao-whatsapp",
+                "reconectar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "description": "Reaproveita a sessão salva no volume; se o vínculo expirou, vai pedir QR no celular."
+        },
+        {
+          "name": "Iniciar sessão",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessao-whatsapp/iniciar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessao-whatsapp",
+                "iniciar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "description": "Inicia a sessão default no WAHA."
+        },
+        {
+          "name": "Reiniciar sessão",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessao-whatsapp/reiniciar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessao-whatsapp",
+                "reiniciar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "description": "Reinicia a sessão default no WAHA."
+        },
+        {
+          "name": "Parar sessão",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessao-whatsapp/parar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessao-whatsapp",
+                "parar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "description": "Para a sessão default (na tela pede confirmação)."
+        },
+        {
+          "name": "QR Code da sessão (imagem)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "x-painel",
+                "value": "1"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessao-whatsapp/qr",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessao-whatsapp",
+                "qr"
+              ]
+            }
+          },
+          "description": "Só logada e só em SCAN_QR_CODE; imagem no-store, nunca compartilhar."
+        }
+      ]
+    }
+  ]
+}
