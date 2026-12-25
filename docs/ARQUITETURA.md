@@ -336,7 +336,7 @@ limite de 15 e sem marcar loja.
 | Envelope/código de erro da API | `painel/api/lib/http/erros.js` + tabela no README + coleção em `docs/postman/` |
 | Falar com WAHA/gestão/n8n, timeout, erro externo | `painel/api/lib/clientes/cliente-*.js` e `api/lib/http/http-json.js` |
 | Variável faltando/inválida na subida | `painel/api/lib/http/configuracao.js` e log `[configuracao]` |
-| Rota nova ou status HTTP | `painel/api/server.js` (fachada fina) + DTO, teste no guarda-chuva de rotas, README e Postman |
+| Rota nova ou status HTTP | controller da área em `painel/api/rotas/` + DTO, teste no guarda-chuva de rotas, README e Postman |
 | Tela, abas, botões | `painel/web/` (`index.html`, `app.js`, `style.css`) |
 | Envio em lote, reserva, marcação na gestão | workflow em `vps/` (e `notebook/`) |
 | Instalação, portas, firewall, webhook | `vps/*.sh`, `vps/compose*.yaml` |

@@ -5,6 +5,19 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/).
 
 ## [Não publicado]
 
+### Alterado — rotas em controllers por área (25/12/2026)
+
+- Etapa 3 do plano aprovado pela Suelen: `painel/api/server.js`
+  (661 linhas) virou montagem e despacho (289 linhas) e as rotas
+  moram em `painel/api/rotas/` por área — `autenticacao.js`,
+  `painel.js`, `mensagem.js`, `promocoes.js`, `sessao.js`,
+  `interno.js` e `webhook.js` — controllers finos chamando os
+  serviços existentes, no padrão do Sistema de Pedidos CardGraf.
+  Nenhuma rota, método, tabela ou comportamento mudou: conferência
+  rota a rota contra a lista anterior e suíte completa verde antes
+  e depois, com o mesmo número de conferências (141). Trabalho na
+  branch `dev`, sem tocar na `main` nem na VPS.
+
 ### Alterado — backend em pastas por camada (25/12/2026)
 
 - Etapa 2 do plano aprovado pela Suelen: `painel/api/lib/` reorganizada

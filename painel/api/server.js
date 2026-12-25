@@ -2,8 +2,10 @@
 // Node com uma única dependência (driver `pg`): roda leve na VPS de
 // 4 GB ao lado de WAHA, n8n e PostgreSQL.
 //
-// Este arquivo é só a FACHADA HTTP (ver docs/ARQUITETURA.md):
-// rotas e login/sessão. Em produção quem serve a tela é o container
+// Este arquivo é só a MONTAGEM (ver docs/ARQUITETURA.md): cria os
+// serviços, guarda sessão/login e despacha para os controllers em
+// rotas/ por área (autenticação, painel, mensagem, promoções,
+// sessão, interno, webhook — Etapa 3, 25/12/2026). Em produção quem serve a tela é o container
 // painel-web (nginx, proxy /api para cá); a API só serve estáticos no
 // fallback local documentado (PAINEL_SERVIR_ESTATICO=true). O resto
 // mora em camadas:
@@ -54,6 +56,13 @@ const { criarServicoSessaoWhatsapp } =
 const { criarClienteBrevo } = require('./lib/clientes/cliente-brevo');
 const { comparacaoSegura, conferirSenha, hashToken } = require('./lib/seguranca/senha');
 const { agoraISO } = require('./lib/domain/datas');
+const rotasInterno = require('./rotas/interno');
+const rotasWebhook = require('./rotas/webhook');
+const rotasAutenticacao = require('./rotas/autenticacao');
+const rotasPainel = require('./rotas/painel');
+const rotasSessao = require('./rotas/sessao');
+const rotasMensagem = require('./rotas/mensagem');
+const rotasPromocoes = require('./rotas/promocoes');
 
 // Configuração validada na subida: o que falta ou está em formato
 // inválido aparece no log com o nome da variável, sem valor de segredo.
@@ -124,6 +133,7 @@ function json(res, status, corpo) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store' });
   res.end(JSON.stringify(corpo));
+  return true; // sinal de "rota tratada" para os controllers
 }
 // Envelope único de erro da API (padrão do Sistema de Pedidos).
 function erroJson(res, status, mensagem, codigo, campo = null) {
@@ -167,133 +177,35 @@ function servirEstatico(res, caminho) {
 }
 
 // ---------------------------------------------------------------- rotas
+// Despacho na MESMA ordem de sempre: interno e webhook (token, rede
+// interna), healthz, login, estáticos, portão de sessão+CSRF e só
+// então os controllers logados. Controller que trata a rota devolve
+// true; quem não reconhece devolve undefined e o próximo tenta.
 async function tratar(req, res) {
   const url = new URL(req.url, 'http://painel');
   const rota = url.pathname;
   const metodo = req.method;
   const ip = req.socket.remoteAddress || '?';
+  const ctx = { config, repositorio, painel, promocoes, resposta,
+    envios, alertas, seguranca, saude, sessaoWhatsapp, dto, json,
+    erroJson, lerCorpo, auditar, criarSessao, tokenDaRequisicao,
+    loginBloqueado, registrarFalhaLogin, tentativas, comparacaoSegura,
+    conferirSenha, hashToken, logInfo, logErro };
 
-  // --- chamadas internas do workflow (rede do Docker, com token) ---
   if (rota.startsWith('/api/interno/')) {
-    if (!config.painelToken ||
-        !comparacaoSegura(req.headers['x-painel-token'], config.painelToken)) {
-      return erroJson(res, 401, 'Token interno inválido.', 'TOKEN_INVALIDO');
-    }
-    if (metodo === 'GET' && rota === '/api/interno/config') {
-      return json(res, 200, await painel.configInterna());
-    }
-    if (metodo === 'POST' && rota === '/api/interno/execucao') {
-      const execucao = await painel.registrarExecucao(
-        dto.execucaoDTO(await lerCorpo(req)));
-      return json(res, 201, { ok: true, id: execucao.id });
-    }
-    // Fila idempotente/limite global: o workflow reserva ANTES de
-    // enviar e transiciona conforme o WAHA/gestão respondem.
-    if (metodo === 'POST' && rota === '/api/interno/fila/reservar') {
-      const reserva = await envios.reservar(
-        dto.filaReservaDTO(await lerCorpo(req)));
-      return json(res, reserva.permitido ? 201 : 200, reserva);
-    }
-    const filaMatch = /^\/api\/interno\/fila\/([a-z0-9-]+)\/transicao$/
-      .exec(rota);
-    if (metodo === 'POST' && filaMatch) {
-      const dados = dto.filaTransicaoDTO(await lerCorpo(req));
-      const item = await envios.transicionar(
-        filaMatch[1], dados.para, dados.motivo);
-      return json(res, 200, { ok: true, item });
-    }
-    if (metodo === 'GET' && rota === '/api/interno/optout') {
-      const telefone = url.searchParams.get('telefone') || '';
-      return json(res, 200, {
-        optout: await envios.estaEmOptout(telefone) });
-    }
-    // backup.sh sinaliza sucesso/falha (além do arquivo de status).
-    if (metodo === 'POST' && rota === '/api/interno/backup-status') {
-      const status = dto.backupStatusDTO(await lerCorpo(req));
-      await repositorio.registrarAuditoria({
-        ator: 'sistema', acao: 'backup_status',
-        resultado: status.resultado,
-        detalhe: status.detalhe || status.em || null,
-      }).catch(() => {});
-      if (status.resultado === 'falha') {
-        await alertas.notificar('backup_falhou',
-          'O backup do painel falhou' +
-          (status.detalhe ? `: ${status.detalhe}` : '') +
-          '. Rode ./backup.sh na VPS e confira a chave/destino.');
-      }
-      return json(res, 200, { ok: true });
-    }
-    return erroJson(res, 404, 'Rota interna não encontrada.', 'ROTA_NAO_ENCONTRADA');
+    return rotasInterno.tratar(ctx, req, res, url, rota, metodo, ip);
   }
-
-  // --- webhook do WAHA (mensagem recebida; rede interna, com token) ---
   if (metodo === 'POST' && rota === '/api/waha/webhook') {
-    if (!config.wahaWebhookToken ||
-        !comparacaoSegura(req.headers['x-webhook-token'], config.wahaWebhookToken)) {
-      return erroJson(res, 401, 'Token do webhook inválido.', 'TOKEN_INVALIDO');
-    }
-    const evento = dto.webhookWahaDTO(await lerCorpo(req));
-    if (evento.evento !== 'message') {
-      logInfo('resposta-automatica', `evento ignorado: ${evento.evento}`);
-      return json(res, 200, { ok: true, ignorado: `evento ${evento.evento}` });
-    }
-    try {
-      const resultado = await resposta.processarMensagemRecebida(evento.mensagem);
-      return json(res, 200, { ok: true, ...resultado });
-    } catch (e) {
-      logErro('resposta-automatica', `erro ao processar mensagem: ${e.message}`);
-      return erroJson(res, e.status || 502, e.message,
-        e.codigo || 'SERVICO_EXTERNO_INDISPONIVEL', e.campo || null);
-    }
+    return rotasWebhook.tratar(ctx, req, res, url, rota, metodo, ip);
   }
-
   // --- saúde mínima p/ healthcheck do Docker/nginx (sem dado) ---
   if (metodo === 'GET' && rota === '/healthz') {
     return json(res, 200, { ok: true, servico: 'painel-api' });
   }
-
-  // --- login ---
   if (metodo === 'POST' && rota === '/api/login') {
-    if (!config.painelSenhaHash) {
-      return erroJson(res, 503, 'Painel sem senha configurada. Rode o instalador da VPS para definir a senha do painel.', 'PAINEL_SEM_SENHA');
-    }
-    if (loginBloqueado(ip)) {
-      return erroJson(res, 429, 'Muitas tentativas. Espere 15 minutos e tente de novo.', 'MUITAS_TENTATIVAS');
-    }
-    const credenciais = dto.loginDTO(await lerCorpo(req));
-    const usuarioOk = comparacaoSegura(credenciais.usuario, config.painelUsuario);
-    const senhaOk = conferirSenha(credenciais.senha, config.painelSenhaHash);
-    if (!usuarioOk || !senhaOk) {
-      registrarFalhaLogin(ip);
-      await auditar(req, 'login', 'falha', 'usuário ou senha incorretos', 'desconhecido');
-      return erroJson(res, 401, 'Usuário ou senha incorretos.', 'CREDENCIAIS_INVALIDAS');
-    }
-    // 2FA opcional: só pede código se estiver ativado. Sem código,
-    // a tela mostra o campo e reenvia; isso não conta como falha.
-    if (seguranca.ativo() && !credenciais.codigo) {
-      return json(res, 401, {
-        erro: 'Informe o código do aplicativo autenticador (ou um código de recuperação).',
-        codigo: '2FA_NECESSARIO', campo: 'codigo', requer2fa: true,
-      });
-    }
-    const conferencia2fa = seguranca.verificarCodigoLogin(credenciais.codigo);
-    if (!conferencia2fa.ok) {
-      registrarFalhaLogin(ip);
-      await auditar(req, 'login', 'falha', 'código 2FA incorreto', 'desconhecido');
-      return json(res, 401, {
-        erro: 'Código 2FA incorreto. Confira o aplicativo e tente de novo.',
-        codigo: '2FA_CODIGO_INVALIDO', campo: 'codigo', requer2fa: true,
-      });
-    }
-    tentativas.delete(ip);
-    criarSessao(res);
-    await auditar(req, 'login', 'sucesso',
-      conferencia2fa.usouRecuperacao
-        ? `entrou com código de recuperação (${conferencia2fa.codigosRestantes} restante(s))`
-        : (seguranca.ativo() ? 'entrou com senha e 2FA' : 'entrou com senha'));
-    return json(res, 200, { ok: true, usuario: config.painelUsuario });
+    return rotasAutenticacao.tratarPublico(
+      ctx, req, res, url, rota, metodo, ip);
   }
-
   if (!rota.startsWith('/api/')) {
     // Produção: tela é do painel-web. Fallback local documentado só
     // com PAINEL_SERVIR_ESTATICO=true (rodar sem o container web).
@@ -311,295 +223,11 @@ async function tratar(req, res) {
     return erroJson(res, 403, 'Requisição sem o cabeçalho do painel.', 'SEM_PERMISSAO');
   }
 
-  if (metodo === 'POST' && rota === '/api/logout') {
-    const token = tokenDaRequisicao(req);
-    if (token) delete repositorio.estado.sessoes[hashToken(token)];
-    repositorio.salvar();
-    res.setHeader('Set-Cookie',
-      'painel_sessao=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
-    await auditar(req, 'logout', 'sucesso');
-    return json(res, 200, { ok: true });
+  for (const controller of [rotasAutenticacao.tratarLogado,
+    rotasPainel.tratar, rotasSessao.tratar, rotasMensagem.tratar,
+    rotasPromocoes.tratar]) {
+    if (await controller(ctx, req, res, url, rota, metodo, ip)) return;
   }
-  if (metodo === 'GET' && rota === '/api/saude') {
-    return json(res, 200, await saude.verificar());
-  }
-  if (metodo === 'GET' && rota === '/api/auditoria') {
-    const eventos = await repositorio.listarAuditoria(100);
-    return json(res, 200, { eventos: eventos.map(dto.auditoriaSaidaDTO) });
-  }
-  if (metodo === 'GET' && rota === '/api/seguranca') {
-    return json(res, 200, seguranca.estado());
-  }
-  if (metodo === 'POST' && rota.startsWith('/api/seguranca/2fa/')) {
-    const dados2fa = dto.doisFatoresDTO(await lerCorpo(req));
-    const acao2fa = rota.slice('/api/seguranca/2fa/'.length);
-    try {
-      if (acao2fa === 'iniciar') {
-        const r = seguranca.iniciarAtivacao(dados2fa.senha);
-        await auditar(req, '2fa_iniciar', 'sucesso', 'ativação iniciada');
-        return json(res, 200, r);
-      }
-      if (acao2fa === 'confirmar') {
-        const r = seguranca.confirmarAtivacao(dados2fa.senha, dados2fa.codigo);
-        await auditar(req, '2fa_ativar', 'sucesso', '2FA ativado');
-        return json(res, 200, r);
-      }
-      if (acao2fa === 'desativar') {
-        const r = seguranca.desativar(dados2fa.senha, dados2fa.codigo);
-        await auditar(req, '2fa_desativar', 'sucesso', '2FA desativado');
-        return json(res, 200, r);
-      }
-    } catch (e) {
-      await auditar(req, `2fa_${acao2fa}`, 'falha', e.message);
-      throw e;
-    }
-    return erroJson(res, 404, 'Rota não encontrada.', 'ROTA_NAO_ENCONTRADA');
-  }
-  if (metodo === 'GET' && rota === '/api/resumo') {
-    return json(res, 200, await painel.resumo());
-  }
-  // Janela de envio configurável (dias + horas, America/Recife).
-  if (metodo === 'GET' && rota === '/api/janela-envio') {
-    return json(res, 200, painel.dadosJanelaEnvio());
-  }
-  if (metodo === 'POST' && rota === '/api/janela-envio') {
-    const janela = dto.janelaEnvioDTO(await lerCorpo(req));
-    const r = painel.salvarJanelaEnvio(janela);
-    await auditar(req, 'janela_envio_salvar', 'sucesso',
-      r.janelaEnvio.descricao);
-    return json(res, 200, r);
-  }
-  // Sessão do WhatsApp (WAHA): status, controle e QR Code. Tudo atrás
-  // do login; POST exige o cabeçalho do painel (CSRF) como as demais
-  // rotas, e o QR também — ele é credencial de pareamento, buscado
-  // pela tela via fetch (nunca <img> direto, nunca logado/gravado).
-  if (metodo === 'GET' && rota === '/api/sessao-whatsapp') {
-    return json(res, 200, { sessao: await sessaoWhatsapp.status() });
-  }
-  if (metodo === 'GET' && rota === '/api/sessao-whatsapp/qr') {
-    if (req.headers['x-painel'] !== '1') {
-      return erroJson(res, 403, 'Requisição sem o cabeçalho do painel.', 'SEM_PERMISSAO');
-    }
-    const qr = await sessaoWhatsapp.qrCode();
-    res.writeHead(200, { 'Content-Type': qr.tipoMime,
-      'Cache-Control': 'no-store' });
-    return res.end(qr.dados);
-  }
-  const sessaoMatch = /^\/api\/sessao-whatsapp\/([a-z]+)$/.exec(rota);
-  if (metodo === 'POST' && sessaoMatch) {
-    const comando = dto.sessaoWhatsappDTO(sessaoMatch[1]);
-    if (!comando) {
-      return erroJson(res, 404, 'Ação de sessão não encontrada.', 'ROTA_NAO_ENCONTRADA');
-    }
-    await lerCorpo(req); // corpo vazio/{}; consome para não travar a conexão
-    try {
-      const r = await sessaoWhatsapp.controlar(comando.acao);
-      await auditar(req, `sessao_whatsapp_${comando.acao}`, 'sucesso',
-        `sessão ${config.wahaSessao}: ${r.acaoEfetiva}`);
-      return json(res, 200, r);
-    } catch (e) {
-      await auditar(req, `sessao_whatsapp_${comando.acao}`, 'falha',
-        e.message);
-      throw e;
-    }
-  }
-  if (metodo === 'GET' && rota === '/api/fila') {
-    return json(res, 200, await painel.fila());
-  }
-  if (metodo === 'GET' && rota === '/api/historico') {
-    const historico = await painel.historico();
-    historico.auditoria = (await repositorio.listarAuditoria(50))
-      .map(dto.auditoriaSaidaDTO);
-    return json(res, 200, historico);
-  }
-  if (metodo === 'GET' && rota === '/api/resposta-automatica') {
-    return json(res, 200, painel.dadosRespostaAutomatica());
-  }
-  if (metodo === 'POST' && rota === '/api/resposta-automatica') {
-    const r = painel.salvarRespostaAutomatica(
-      dto.respostaAutomaticaDTO(await lerCorpo(req)));
-    await auditar(req, 'resposta_automatica_salvar', 'sucesso');
-    return json(res, 200, r);
-  }
-  if (metodo === 'GET' && rota === '/api/mensagem') {
-    return json(res, 200, await painel.dadosMensagem());
-  }
-  if (metodo === 'POST' && rota === '/api/mensagem') {
-    const dadosMensagem = dto.mensagemDTO(await lerCorpo(req));
-    const r = painel.salvarMensagem(dadosMensagem);
-    await auditar(req, 'mensagem_salvar', 'sucesso',
-      dadosMensagem.texto ? 'mensagem padrão salva' : 'mensagem padrão removida');
-    return json(res, 200, r);
-  }
-  // Anexo da mensagem de prospecção (imagem/PDF até 5 MB em base64:
-  // corpo maior que o padrão, só nesta rota e na de listas).
-  if (metodo === 'POST' && rota === '/api/mensagem/anexo') {
-    const dadosAnexo = dto.anexoMensagemDTO(await lerCorpo(req, 9000000));
-    const r = painel.salvarAnexoMensagem(dadosAnexo);
-    await auditar(req, 'anexo_salvar', 'sucesso',
-      `anexo "${dadosAnexo.anexo.nome}" na mensagem`);
-    return json(res, 200, r);
-  }
-  if (metodo === 'POST' && rota === '/api/mensagem/anexo/remover') {
-    const r = painel.removerAnexoMensagem();
-    await auditar(req, 'anexo_remover', 'sucesso');
-    return json(res, 200, r);
-  }
-  if (metodo === 'GET' && rota === '/api/mensagem/anexo/conteudo') {
-    const anexo = painel.anexoMensagemAtual();
-    if (!anexo) {
-      return erroJson(res, 404, 'Nenhum anexo salvo na mensagem.', 'ANEXO_NAO_ENCONTRADO');
-    }
-    res.writeHead(200, { 'Content-Type': anexo.tipoMime,
-      'Content-Disposition': `inline; filename="${anexo.nome}"`,
-      'Cache-Control': 'no-store' });
-    return res.end(Buffer.from(anexo.base64, 'base64'));
-  }
-  // Listas de promoção (aba Promoções): criar/editar/excluir/executar.
-  if (metodo === 'GET' && rota === '/api/promocoes') {
-    return json(res, 200, await promocoes.dadosPromocoes());
-  }
-  if (metodo === 'POST' && rota === '/api/promocoes') {
-    const r = promocoes.criarLista(
-      dto.listaPromocaoDTO(await lerCorpo(req, 9000000)));
-    await auditar(req, 'lista_promocao_criar', 'sucesso',
-      `lista "${r.lista.nome}" (${r.lista.totalNumeros} número(s))`);
-    return json(res, 201, r);
-  }
-  const listaMatch = /^\/api\/promocoes\/([a-z0-9-]+)(\/(excluir|executar))?$/
-    .exec(rota);
-  if (metodo === 'POST' && listaMatch) {
-    const [, id, , acaoLista] = listaMatch;
-    if (acaoLista === 'excluir') {
-      const r = promocoes.excluirLista(id);
-      await auditar(req, 'lista_promocao_excluir', 'sucesso', r.aviso);
-      return json(res, 200, r);
-    }
-    if (acaoLista === 'executar') {
-      try {
-        const r = await promocoes.executarLista(id);
-        await auditar(req, 'promocao_enviar', 'sucesso', r.aviso);
-        return json(res, 200, r);
-      } catch (e) {
-        await auditar(req, 'promocao_enviar', 'falha', e.message);
-        throw e;
-      }
-    }
-    const r = promocoes.editarLista(id,
-      dto.listaPromocaoDTO(await lerCorpo(req, 9000000)));
-    await auditar(req, 'lista_promocao_editar', 'sucesso',
-      `lista "${r.lista.nome}"`);
-    return json(res, 200, r);
-  }
-  if (metodo === 'POST' && rota === '/api/mensagem/aplicar-todas') {
-    dto.aplicarTodasDTO(await lerCorpo(req));
-    const r = await painel.aplicarMensagemTodas();
-    await auditar(req, 'mensagem_aplicar_todas',
-      r.ok ? 'sucesso' : 'parcial',
-      `${r.atualizadas} de ${r.total} loja(s) atualizadas`);
-    return json(res, 200, r);
-  }
-
-  // Fase 1/2/3 logadas: alertas, fila, opt-outs, funil, campanha.
-  if (metodo === 'GET' && rota === '/api/alertas') {
-    return json(res, 200, { ...alertas.estado(),
-      historico: await repositorio.listarAlertas().catch(() => []) });
-  }
-  if (metodo === 'POST' && rota === '/api/alertas/testar') {
-    const r = await alertas.testar();
-    await auditar(req, 'alerta_teste', r.enviado ? 'sucesso' : 'falha',
-      r.aviso);
-    return json(res, r.enviado ? 200 : 409, { ok: r.enviado, ...r });
-  }
-  if (metodo === 'GET' && rota === '/api/fila-envios') {
-    return json(res, 200, await envios.listarFilaSaida(100));
-  }
-  const resolverMatch = /^\/api\/fila-envios\/([a-z0-9-]+)\/resolver$/
-    .exec(rota);
-  if (metodo === 'POST' && resolverMatch) {
-    const dados = dto.resolverIncertoDTO(await lerCorpo(req));
-    const r = await envios.resolverIncerto(resolverMatch[1], dados.resolucao);
-    await auditar(req, 'fila_resolver_incerto', 'sucesso',
-      `${resolverMatch[1]}: ${dados.resolucao}`);
-    return json(res, 200, r);
-  }
-  if (metodo === 'GET' && rota === '/api/optouts') {
-    return json(res, 200, await envios.listarOptoutsSaida());
-  }
-  if (metodo === 'GET' && rota === '/api/funil') {
-    return json(res, 200, await envios.funil());
-  }
-  const funilMatch = /^\/api\/funil\/([A-Za-z0-9-]+)\/marcar$/.exec(rota);
-  if (metodo === 'POST' && funilMatch) {
-    const dados = dto.marcarProtocoloDTO(await lerCorpo(req));
-    const r = await envios.marcarProtocolo(
-      funilMatch[1], dados.campo, config.painelUsuario);
-    await auditar(req, 'funil_marcar', 'sucesso',
-      `${funilMatch[1]} como ${dados.campo}`);
-    return json(res, 200, r);
-  }
-  if (metodo === 'POST' && rota === '/api/configuracao-campanha') {
-    const r = envios.salvarConfiguracaoCampanha(
-      dto.configuracaoCampanhaDTO(await lerCorpo(req)));
-    await auditar(req, 'configuracao_campanha', 'sucesso', r.aviso);
-    return json(res, 200, r);
-  }
-  if (metodo === 'POST' && rota === '/api/campanha/retomar') {
-    const r = envios.retomarCampanha();
-    await auditar(req, 'campanha_retomar', 'sucesso',
-      'retomada manual após pausa automática por SAIR');
-    return json(res, 200, r);
-  }
-
-  if (metodo === 'POST' && rota.startsWith('/api/acoes/')) {
-    const comando = dto.comandoDTO(
-      rota.slice('/api/acoes/'.length), await lerCorpo(req));
-    if (!comando) return erroJson(res, 404, 'Ação não encontrada.', 'ROTA_NAO_ENCONTRADA');
-    if (comando.acao === 'testar-fluxo') {
-      try {
-        const r = await painel.testarFluxo(comando);
-        await auditar(req, 'teste_fluxo', 'sucesso', 'teste de fluxo enviado');
-        return json(res, 200, r);
-      } catch (e) {
-        await auditar(req, 'teste_fluxo', 'falha', e.message);
-        throw e;
-      }
-    }
-    if (comando.acao === 'executar') {
-      try {
-        const r = await painel.executarAgora();
-        await auditar(req, 'executar_agora', 'sucesso', r.aviso);
-        return json(res, 200, r);
-      } catch (e) {
-        await auditar(req, 'executar_agora', 'falha', e.message);
-        throw e;
-      }
-    }
-    if (comando.acao === 'reenviar-encaminhamento') {
-      try {
-        const contato = await resposta.reenviarEncaminhamento(comando.protocolo);
-        await auditar(req, 'reenviar_encaminhamento', 'sucesso',
-          `protocolo ${contato.protocolo}`);
-        return json(res, 200, { ok: true, protocolo: contato.protocolo,
-          aviso: `Encaminhamento do protocolo ${contato.protocolo} ` +
-            'reenviado para o número da CardGraf.' });
-      } catch (e) {
-        return erroJson(res, e.status || 502, e.message +
-          ' O aviso continua guardado no painel para nova tentativa.',
-          e.codigo || 'SERVICO_EXTERNO_INDISPONIVEL', e.campo || null);
-      }
-    }
-    const r = painel.aplicarComando(comando);
-    if (r) {
-      const detalhe = comando.acao === 'modo' ? `modo ${comando.modo}`
-        : ('ativo' in comando
-          ? `${comando.acao} ${comando.ativo ? 'ligado' : 'desligado'}`
-          : comando.acao);
-      await auditar(req, 'comando_painel', 'sucesso', detalhe);
-    }
-    return json(res, 200, r);
-  }
-
   return erroJson(res, 404, 'Rota não encontrada.', 'ROTA_NAO_ENCONTRADA');
 }
 

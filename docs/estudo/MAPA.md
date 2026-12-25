@@ -64,9 +64,13 @@ Se a tela e o backend discordarem, o backend manda.
 (`painel-api`), sem porta pública: só o nginx da tela e os serviços
 internos (n8n, WAHA) falam com ele.
 
-- `server.js` — a **fachada HTTP**: recebe cada pedido que chega pela
-  rede, confere login/sessão, chama o serviço certo e devolve a
-  resposta. Ele traduz, não decide.
+- `server.js` — a **montagem**: cria os serviços, guarda
+  login/sessão e despacha cada pedido para o controller certo.
+  Ele traduz, não decide.
+- `rotas/*.js` — os **controllers por área** (autenticação, painel,
+  mensagem, promoções, sessão, interno, webhook): cada um recebe
+  as rotas da sua área, confere a entrada pelo DTO e chama o
+  serviço. Rota nova entra no controller da área dela.
 - `lib/services/servico-*.js` — os **serviços**: onde a regra de aplicação
   mora (painel, envios, resposta automática, promoções, saúde,
   segurança, alertas, sessão do WhatsApp).
@@ -152,9 +156,9 @@ variáveis local, em simulação por padrão.
 | Regra de telefone / nono dígito | `lib/domain/telefones.js` | Espelhar nos dois workflows |
 | Conversa e protocolo | `lib/domain/conversa.js` + `servico-resposta-automatica.js` | Estados e encaminhamento |
 | Promoções e listas | `servico-promocoes.js` + `lib/domain/promocoes.js` | Limite global e opt-out central |
-| Login, senha, 2FA | `server.js` + `servico-seguranca.js` + `lib/seguranca/senha.js`/`totp.js` | Bloqueio de tentativas e auditoria |
+| Login, senha, 2FA | `rotas/autenticacao.js` + `servico-seguranca.js` + `lib/seguranca/senha.js`/`totp.js` | Bloqueio de tentativas e auditoria |
 | Aparência da tela | `painel/web/style.css` e `index.html` | Teste visual no celular dela |
-| Comportamento de um botão | `painel/web/app.js` + rota em `server.js` | DTO em `lib/dto/dto.js` |
+| Comportamento de um botão | `painel/web/app.js` + rota em `painel/api/rotas/` | DTO em `lib/dto/dto.js` |
 | Estrutura do banco | Migration nova em `painel/api/migrations/` | Nunca editar migration aplicada |
 | Alertas por e-mail | `servico-alertas.js` + `cliente-brevo.js` | Anti-spam de 1 por hora |
 | Backup | `vps/backup.sh` e scripts irmãos | Teste de restauração |

@@ -47,7 +47,9 @@ pergunte antes de mudar.
 ├── .env.example         # modelo das variáveis, só placeholders
 ├── painel/
 │   ├── api/             # backend do painel (Node)
-│   │   ├── server.js    # fachada HTTP fina: rotas, login/sessão, estáticos
+│   │   ├── server.js    # montagem: serviços, login/sessão, despacho
+│   │   ├── rotas/       # controllers por área (autenticação, painel,
+│   │   │                # mensagem, promoções, sessão, interno, webhook)
 │   │   ├── lib/         # camadas (ver Arquitetura abaixo)
 │   │   │   └── banco/   # conexão, migrations e repositório PostgreSQL
 │   │   ├── migrations/  # migrations SQL numeradas (NNN-descricao.sql)
@@ -73,7 +75,7 @@ pura testável; quem envia, salva e marca é serviço/cliente.
 | Camada | Onde | Responsabilidade |
 |---|---|---|
 | Tela | `painel/web/` | Só mostra e pede. Nenhuma regra de negócio nem segredo no navegador. |
-| Fachada HTTP | `painel/api/server.js` | Rotas, login/sessão, arquivos da tela. Traduz HTTP ↔ DTO e chama o serviço; não decide regra nem fala com API externa. |
+| Controllers | `painel/api/rotas/*.js` + `server.js` (montagem/despacho) | Rotas por área, login/sessão, arquivos da tela. Traduz HTTP ↔ DTO e chama o serviço; não decide regra nem fala com API externa. |
 | DTOs | `painel/api/lib/dto/dto.js` | Validação e conversão em toda fronteira: tela, webhook do WAHA, execução do workflow e respostas das APIs externas. Campo errado = erro nomeando o campo. |
 | Serviços | `painel/api/lib/servico-*.js` | Aplicação: `servico-painel.js` (resumo, fila, comandos, mensagem, teste de fluxo) e `servico-resposta-automatica.js` (conversa, protocolo, encaminhamento) e `servico-promocoes.js` (listas de promoção, limite de 15/dia, opt-out). |
 | Infraestrutura | `painel/api/lib/cliente-*.js`, `http-json.js`, `repositorio-banco.js`, `lib/repositories/banco/`, `configuracao.js` | APIs externas (WAHA, gestão, n8n), persistência no PostgreSQL, ambiente validado na subida. |
