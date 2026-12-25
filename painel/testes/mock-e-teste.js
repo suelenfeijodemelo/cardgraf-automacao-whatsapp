@@ -5,7 +5,7 @@
 'use strict';
 const http = require('node:http');
 const fs = require('node:fs');
-const totp = require('../api/lib/totp');
+const totp = require('../api/lib/seguranca/totp');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');

@@ -74,12 +74,12 @@ pura testável; quem envia, salva e marca é serviço/cliente.
 |---|---|---|
 | Tela | `painel/web/` | Só mostra e pede. Nenhuma regra de negócio nem segredo no navegador. |
 | Fachada HTTP | `painel/api/server.js` | Rotas, login/sessão, arquivos da tela. Traduz HTTP ↔ DTO e chama o serviço; não decide regra nem fala com API externa. |
-| DTOs | `painel/api/lib/dto.js` | Validação e conversão em toda fronteira: tela, webhook do WAHA, execução do workflow e respostas das APIs externas. Campo errado = erro nomeando o campo. |
+| DTOs | `painel/api/lib/dto/dto.js` | Validação e conversão em toda fronteira: tela, webhook do WAHA, execução do workflow e respostas das APIs externas. Campo errado = erro nomeando o campo. |
 | Serviços | `painel/api/lib/servico-*.js` | Aplicação: `servico-painel.js` (resumo, fila, comandos, mensagem, teste de fluxo) e `servico-resposta-automatica.js` (conversa, protocolo, encaminhamento) e `servico-promocoes.js` (listas de promoção, limite de 15/dia, opt-out). |
-| Infraestrutura | `painel/api/lib/cliente-*.js`, `http-json.js`, `repositorio-banco.js`, `lib/banco/`, `configuracao.js` | APIs externas (WAHA, gestão, n8n), persistência no PostgreSQL, ambiente validado na subida. |
-| Regras puras | `painel/api/lib/telefones.js`, `senha.js`, `datas.js`, `textos.js`, `conversa.js`, `anexos.js`, `promocoes.js` | Sem rede e sem estado: telefone/`@lid`/nono dígito, hash scrypt, America/Recife, textos padrão, máquina de estados da conversa, anexo validado por conteúdo (5 MB), números/limite de promoção. |
+| Infraestrutura | `painel/api/lib/cliente-*.js`, `http-json.js`, `repositorio-banco.js`, `lib/repositories/banco/`, `configuracao.js` | APIs externas (WAHA, gestão, n8n), persistência no PostgreSQL, ambiente validado na subida. |
+| Regras puras | `painel/api/lib/domain/telefones.js`, `senha.js`, `datas.js`, `textos.js`, `conversa.js`, `anexos.js`, `promocoes.js` | Sem rede e sem estado: telefone/`@lid`/nono dígito, hash scrypt, America/Recife, textos padrão, máquina de estados da conversa, anexo validado por conteúdo (5 MB), números/limite de promoção. |
 | Automação | `notebook/`, `vps/` (workflows n8n) | Envio em lote com travas. O workflow obedece ao painel; sem painel, vale o `.env` em simulação (falha fechada). |
-| Erros e log | `painel/api/lib/erros.js`, `log.js` | Erro com causa nomeada e envelope `{ erro, codigo, campo? }`; log `[componente] mensagem`, sem segredo e sem conteúdo de mensagem. |
+| Erros e log | `painel/api/lib/http/erros.js`, `log.js` | Erro com causa nomeada e envelope `{ erro, codigo, campo? }`; log `[componente] mensagem`, sem segredo e sem conteúdo de mensagem. |
 
 Exceção conhecida: os workflows do n8n repetem a regra de
 telefone/horário dentro do Code node, porque o sandbox do n8n não
@@ -248,7 +248,7 @@ Ao terminar qualquer mudança, relate:
 17. **Janela configurável, sessão pelo painel e plano B (regras
     65–67 de `docs/REGRAS.md`, 21/12/2026).** Dias/horários de envio
     são configuração do painel (`config.janelaEnvio`, sem migration
-    nova), com a regra pura em `painel/api/lib/datas.js` espelhada no
+    nova), com a regra pura em `painel/api/lib/domain/datas.js` espelhada no
     workflow da VPS (cron diário às 9h, ignorado fora da janela).
     Sessão `default` é comandada pelo cartão do painel via
     `servico-sessao-whatsapp.js`/`cliente-waha.js`, QR só logada e

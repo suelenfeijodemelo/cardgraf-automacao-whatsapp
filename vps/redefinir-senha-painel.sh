@@ -74,7 +74,7 @@ unset senha_confirmacao
 
 # A senha vai só pelo tubo (stdin) para o Python: nunca em argumento,
 # variável de ambiente exportada ou saída do terminal. Os parâmetros
-# são os mesmos de painel/api/lib/senha.js.
+# são os mesmos de painel/api/lib/seguranca/senha.js.
 if ! hash_novo="$(printf '%s' "$senha_nova" | python3 -c '
 import hashlib, secrets, sys
 senha = sys.stdin.buffer.read()

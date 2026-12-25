@@ -104,12 +104,12 @@ Caddy. Alternativas de acesso: subdomínio + Caddy
 │ rotas, login/sessão, arquivos da tela. Traduz HTTP <-> DTO  │
 │ e chama o serviço; não decide regra nem fala com API        │
 ├─────────────────────────────────────────────────────────────┤
-│ DTOs (painel/api/lib/dto.js)                                    │
+│ DTOs (painel/api/lib/dto/dto.js)                                    │
 │ validação e conversão nas fronteiras: entrada da tela,     │
 │ webhook do WAHA, execução do workflow e respostas das APIs  │
 │ externas. Campo errado = erro nomeando o campo              │
 ├─────────────────────────────────────────────────────────────┤
-│ Serviços de aplicação (painel/api/lib/servico-*.js)             │
+│ Serviços de aplicação (painel/api/lib/services/servico-*.js)             │
 │ servico-painel.js            resumo, fila, comandos, teste, │
 │ servico-promocoes.js         listas e envio de promoções    │
 │ servico-envios.js            limite global, fila idempotente│
@@ -118,8 +118,8 @@ Caddy. Alternativas de acesso: subdomínio + Caddy
 │ servico-saude.js             saúde de serviços/backup       │
 │ servico-resposta-automatica.js  conversa, protocolo, aviso  │
 ├─────────────────────────────────────────────────────────────┤
-│ Infraestrutura (painel/api/lib/cliente-*.js, http-json.js,      │
-│ repositorio-banco.js, api/lib/banco/, configuracao.js)          │
+│ Infraestrutura (painel/api/lib/clientes/cliente-*.js, http/http-json.js,      │
+│ repositorio-banco.js, api/lib/repositories/banco/, configuracao.js)          │
 │ cliente-waha/gestao/n8n/brevo  APIs externas, via DTO       │
 │ repositorio-banco        estado no PostgreSQL (tabelas +    │
 │                          migrations SQL em api/migrations)│
@@ -144,9 +144,9 @@ Caddy. Alternativas de acesso: subdomínio + Caddy
 ```
 
 Princípio central: **decisão separada de efeito**. Quem decide "o que
-fazer com esta mensagem" é `api/lib/conversa.js`; quem envia, salva e marca
+fazer com esta mensagem" é `api/lib/domain/conversa.js`; quem envia, salva e marca
 é o serviço da resposta automática. Quem decide "este telefone é
-válido/como compara" é `api/lib/telefones.js`; quem chama a API é o cliente
+válido/como compara" é `api/lib/domain/telefones.js`; quem chama a API é o cliente
 do WAHA. É isso que permite testar a regra em milissegundos, sem rede
 (`painel/testes/unitarios.js`), e testar o conjunto com mocks
 (`painel/testes/mock-e-teste.js`).
@@ -154,7 +154,7 @@ do WAHA. É isso que permite testar a regra em milissegundos, sem rede
 ## DTOs (fronteiras validadas)
 
 Tudo que entra ou vem de fora é validado e convertido em
-`api/lib/dto.js`, num lugar só — igual ao Sistema de Pedidos:
+`api/lib/dto/dto.js`, num lugar só — igual ao Sistema de Pedidos:
 
 | Fronteira | DTO | O que garante |
 |---|---|---|
@@ -187,7 +187,7 @@ Tabelas (migration `001`): `configuracao`, `contatos`, `respostas`,
 `execucoes`, `mensagens_processadas`, `sessoes`, `sequencias`
 (próximo protocolo), `importacoes` e `schema_migrations` (controle).
 Quem usa o estado (serviços) não sabe onde ele mora: pede ao
-repositório (`api/lib/repositorio-banco.js`, mesma interface de antes) e
+repositório (`api/lib/repositories/repositorio-banco.js`, mesma interface de antes) e
 manda salvar; a gravação é **transacional** — ou entra o retrato
 inteiro, ou não entra nada — e em fila, para chamadas seguidas não se
 atropelarem. As tabelas são consultáveis por SQL (histórico,
@@ -232,7 +232,7 @@ nem banco (só WAHA + n8n); se um dia o painel rodar lá, o mesmo serviço
 
 ## Configuração validada na subida
 
-`api/lib/configuracao.js` lê o ambiente uma vez, valida formato (porta,
+`api/lib/http/configuracao.js` lê o ambiente uma vez, valida formato (porta,
 endereços, telefones, hash da senha) e devolve a configuração congelada
 que o resto do painel recebe pronta. O que falta ou está inválido
 aparece no log na subida, **com o nome da variável e o que fazer, sem
@@ -242,7 +242,7 @@ bloqueia envio até corrigir, em vez de enviar para o número errado.
 
 ## Erros e log
 
-- `api/lib/erros.js`: `ErroAplicacao` (status HTTP + causa nomeada +
+- `api/lib/http/erros.js`: `ErroAplicacao` (status HTTP + causa nomeada +
   código estável) e `ErroValidacao` (campo nomeado). A fachada traduz
   erro para HTTP num lugar só, sempre no **envelope
   `{ erro, codigo, campo? }`**: `erro` é a mensagem para a pessoa,
@@ -258,7 +258,7 @@ bloqueia envio até corrigir, em vez de enviar para o número errado.
 - Corpo de erro de API externa é resumido para o log sem vazar segredo
   nem telefone inteiro (`resumirErroExterno`) — lição do HTTP 500 do
   encaminhamento em 20/12/2026, quando o motivo era descartado.
-- `api/lib/log.js`: formato único `[componente] mensagem`, sem segredo e
+- `api/lib/http/log.js`: formato único `[componente] mensagem`, sem segredo e
   sem conteúdo de mensagem (motivo + remetente mascarado).
 
 ## Fluxo de dados
@@ -285,14 +285,14 @@ bloqueia envio até corrigir, em vez de enviar para o número errado.
 
 1. Loja responde no WhatsApp → WAHA chama `POST /api/waha/webhook`
    (token no cabeçalho, rede interna), validado pelo `webhookWahaDTO`.
-2. `api/lib/conversa.js` classifica o remetente (grupo/canal/status fora;
-   `@lid` dentro) e `api/lib/telefones.js` resolve o telefone real (campos
+2. `api/lib/domain/conversa.js` classifica o remetente (grupo/canal/status fora;
+   `@lid` dentro) e `api/lib/domain/telefones.js` resolve o telefone real (campos
    alternativos do payload ou Lids API do WAHA, via cliente).
 3. Só entra quem recebeu prospecção (execução registrada ou loja
    "Mensagem enviada" na gestão). Primeira resposta → "aguarde um
    momento" com as 3 perguntas, loja marcada "Respondeu".
 4. Resposta com detalhes → protocolo sequencial (`CG-0001`…), aviso
-   montado por `api/lib/textos.js` e encaminhado ao número da CardGraf com
+   montado por `api/lib/domain/textos.js` e encaminhado ao número da CardGraf com
    o `chatId` resolvido pelo `check-exists`. Se o envio falhar, o aviso
    fica guardado e o Histórico oferece "Reenviar encaminhamento".
 5. `SAIR` encerra e marca "Sem interesse". Depois de encaminhado, só
@@ -325,17 +325,17 @@ limite de 15 e sem marcar loja.
 
 | Problema | Onde olhar primeiro |
 |---|---|
-| Telefone recusado, nono dígito, `@lid`, formatação | `painel/api/lib/telefones.js` (+ teste unitário) |
-| Login do painel, hash de senha, token | `painel/api/lib/senha.js` |
-| Horário comercial, agendamento, "hoje" | `painel/api/lib/datas.js` |
-| Texto que o cliente lê, aviso de encaminhamento | `painel/api/lib/textos.js` ou aba Mensagem |
-| Resposta automática disparou/não disparou, estados | `painel/api/lib/conversa.js` (decisão), `api/lib/servico-resposta-automatica.js` (efeito) e log do painel (motivo) |
-| Campo recusado, formato de entrada/resposta externa | `painel/api/lib/dto.js` |
-| Estado, histórico, tabelas do banco | `painel/api/migrations/` (migration SQL nova, nunca editar a aplicada) e `painel/api/lib/banco/` |
-| Resumo, fila, comandos, teste de fluxo | `painel/api/lib/servico-painel.js` (limpeza operacional é manutenção interna no repositório, sem rota) |
-| Envelope/código de erro da API | `painel/api/lib/erros.js` + tabela no README + coleção em `docs/postman/` |
-| Falar com WAHA/gestão/n8n, timeout, erro externo | `painel/api/lib/cliente-*.js` e `api/lib/http-json.js` |
-| Variável faltando/inválida na subida | `painel/api/lib/configuracao.js` e log `[configuracao]` |
+| Telefone recusado, nono dígito, `@lid`, formatação | `painel/api/lib/domain/telefones.js` (+ teste unitário) |
+| Login do painel, hash de senha, token | `painel/api/lib/seguranca/senha.js` |
+| Horário comercial, agendamento, "hoje" | `painel/api/lib/domain/datas.js` |
+| Texto que o cliente lê, aviso de encaminhamento | `painel/api/lib/domain/textos.js` ou aba Mensagem |
+| Resposta automática disparou/não disparou, estados | `painel/api/lib/domain/conversa.js` (decisão), `api/lib/services/servico-resposta-automatica.js` (efeito) e log do painel (motivo) |
+| Campo recusado, formato de entrada/resposta externa | `painel/api/lib/dto/dto.js` |
+| Estado, histórico, tabelas do banco | `painel/api/migrations/` (migration SQL nova, nunca editar a aplicada) e `painel/api/lib/repositories/banco/` |
+| Resumo, fila, comandos, teste de fluxo | `painel/api/lib/services/servico-painel.js` (limpeza operacional é manutenção interna no repositório, sem rota) |
+| Envelope/código de erro da API | `painel/api/lib/http/erros.js` + tabela no README + coleção em `docs/postman/` |
+| Falar com WAHA/gestão/n8n, timeout, erro externo | `painel/api/lib/clientes/cliente-*.js` e `api/lib/http/http-json.js` |
+| Variável faltando/inválida na subida | `painel/api/lib/http/configuracao.js` e log `[configuracao]` |
 | Rota nova ou status HTTP | `painel/api/server.js` (fachada fina) + DTO, teste no guarda-chuva de rotas, README e Postman |
 | Tela, abas, botões | `painel/web/` (`index.html`, `app.js`, `style.css`) |
 | Envio em lote, reserva, marcação na gestão | workflow em `vps/` (e `notebook/`) |
@@ -346,10 +346,10 @@ limite de 15 e sem marcar loja.
 
 1. **Regra pura nova nasce em `api/lib/`**, com teste unitário. Fachada não
    ganha regra de negócio — ela traduz HTTP e chama serviço.
-2. **Telefone e data têm fonte única**: `api/lib/telefones.js` e
-   `api/lib/datas.js`. Nunca copiar `semNono`/`telefoneValido`/fuso para
+2. **Telefone e data têm fonte única**: `api/lib/domain/telefones.js` e
+   `api/lib/domain/datas.js`. Nunca copiar `semNono`/`telefoneValido`/fuso para
    outra função do painel.
-3. **Fronteira nova nasce com DTO** em `api/lib/dto.js`, com teste do campo
+3. **Fronteira nova nasce com DTO** em `api/lib/dto/dto.js`, com teste do campo
    errado nomeado.
 4. **Schema do banco muda só por migration SQL numerada nova** em
    `painel/api/migrations/`, com teste em `painel/testes/banco.js`.
@@ -389,21 +389,21 @@ limite de 15 e sem marcar loja.
 
 ## Estado da refatoração
 
-- **Rodada 1 (21/12/2026):** extraídos `api/lib/telefones.js`,
-  `api/lib/senha.js`, `api/lib/datas.js`, `api/lib/textos.js` e `api/lib/conversa.js`
+- **Rodada 1 (21/12/2026):** extraídos `api/lib/domain/telefones.js`,
+  `api/lib/seguranca/senha.js`, `api/lib/domain/datas.js`, `api/lib/domain/textos.js` e `api/lib/domain/conversa.js`
   do `api/server.js` (1.108 → 993 linhas), `gerar-hash.js` usando a mesma
   fonte do hash, 21 testes unitários novos e os 57 de mocks verdes,
   sem mudar comportamento nem telas. Dockerfile copia `api/lib/`.
 - **Rodada 2 (21/12/2026):** camadas completas no padrão do Sistema de
   Pedidos, sem mudar comportamento nem telas e sem dependência nova:
-  DTOs em `api/lib/dto.js` (tela, webhook, workflow e respostas externas),
+  DTOs em `api/lib/dto/dto.js` (tela, webhook, workflow e respostas externas),
   `estado.json` versionado com migrations numeradas e backup
-  automático (`api/lib/repositorio-estado.js`), clientes externos
-  (`api/lib/cliente-waha|gestao|n8n.js` + `api/lib/http-json.js`), serviços de
-  aplicação (`api/lib/servico-painel.js`,
-  `api/lib/servico-resposta-automatica.js`), configuração validada na
-  subida (`api/lib/configuracao.js`), erros com causa nomeada
-  (`api/lib/erros.js`) e log estruturado (`api/lib/log.js`). `api/server.js`
+  automático (`api/lib/repositories/repositorio-estado.js`), clientes externos
+  (`api/lib/clientes/cliente-waha|gestao|n8n.js` + `api/lib/http/http-json.js`), serviços de
+  aplicação (`api/lib/services/servico-painel.js`,
+  `api/lib/services/servico-resposta-automatica.js`), configuração validada na
+  subida (`api/lib/http/configuracao.js`), erros com causa nomeada
+  (`api/lib/http/erros.js`) e log estruturado (`api/lib/http/log.js`). `api/server.js`
   993 → ~280 linhas (fachada fina). Suíte: 32 unitários + 59 mocks
   verdes, incluindo migração de estado antigo com backup e DTO
   nomeando o campo errado.
@@ -412,7 +412,7 @@ limite de 15 e sem marcar loja.
   Suelen — PostgreSQL no compose da VPS (só rede interna, healthcheck,
   volume `banco_data`, senha gerada no `.env`), migrations SQL
   numeradas em `painel/api/migrations/` com `schema_migrations`,
-  repositório em `api/lib/repositorio-banco.js` + `api/lib/banco/` substituindo
+  repositório em `api/lib/repositories/repositorio-banco.js` + `api/lib/repositories/banco/` substituindo
   o `estado.json` (importação automática e idempotente do arquivo
   antigo, com backup), scripts `vps/atualizar-banco.sh`,
   `backup-banco.sh` e `restaurar-banco.sh`. Única dependência: driver
@@ -436,11 +436,11 @@ limite de 15 e sem marcar loja.
 
 ## Anexo e promoções (21/12/2026)
 
-- Regras puras novas: `api/lib/anexos.js` (validação por assinatura do
-  arquivo, limite de 5 MB, nome seguro) e `api/lib/promocoes.js`
+- Regras puras novas: `api/lib/domain/anexos.js` (validação por assinatura do
+  arquivo, limite de 5 MB, nome seguro) e `api/lib/domain/promocoes.js`
   (interpretar números colados/CSV, deduplicar sem o nono dígito,
   contador do limite diário).
-- Serviço novo `api/lib/servico-promocoes.js`: CRUD das listas e
+- Serviço novo `api/lib/services/servico-promocoes.js`: CRUD das listas e
   execução da campanha com as travas; o cliente WAHA ganhou
   `enviarMensagem(telefone, texto, chatId, anexo)`
   (`sendText`/`sendImage`/`sendFile`, texto como legenda).
@@ -474,8 +474,8 @@ limite de 15 e sem marcar loja.
   fallback local documentado. Atualização: `vps/atualizar.sh` (backup
   antes, só web/api, sem derrubar WAHA/n8n; `atualizar-banco.sh` é
   apelido compatível).
-- **2FA TOTP opcional** (`lib/totp.js` próprio: base32/HMAC-SHA1,
-  janela ±1; `lib/servico-seguranca.js`): ativar/desativar logada
+- **2FA TOTP opcional** (`lib/seguranca/totp.js` próprio: base32/HMAC-SHA1,
+  janela ±1; `lib/services/servico-seguranca.js`): ativar/desativar logada
   confirmando senha (+ primeiro código na ativação), segredo e hashes
   de recuperação na configuração do banco (`seguranca2fa`), 8 códigos
   de recuperação de uso único mostrados uma vez. Login só pede código
@@ -494,7 +494,7 @@ limite de 15 e sem marcar loja.
   funcional). **Anexos:** metadados no banco (`caminho_arquivo`,
   `sha256`), arquivo no volume (`600`); base64 antigo migra na subida,
   idempotente, com leitura compatível (base64 relido do volume).
-- **Saúde** (`lib/servico-saude.js`, `GET /api/saude` logada;
+- **Saúde** (`lib/services/servico-saude.js`, `GET /api/saude` logada;
   `GET /healthz` mínimo para healthcheck): banco, sessão WAHA, n8n e
   gestão, com alertas (sessão caída, número divergente, encaminhamento
   pendente, enviada-não-marcada, conversa travada, agendamento sem

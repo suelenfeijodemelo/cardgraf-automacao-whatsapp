@@ -6,21 +6,21 @@
 'use strict';
 
 const assert = require('node:assert');
-const telefones = require('../api/lib/telefones');
-const senha = require('../api/lib/senha');
-const datas = require('../api/lib/datas');
-const textos = require('../api/lib/textos');
-const conversa = require('../api/lib/conversa');
-const dto = require('../api/lib/dto');
-const anexos = require('../api/lib/anexos');
-const promocoes = require('../api/lib/promocoes');
-const totp = require('../api/lib/totp');
-const filaEnvios = require('../api/lib/fila-envios');
-const { criarClienteBrevo } = require('../api/lib/cliente-brevo');
-const { ErroAplicacao, ErroValidacao } = require('../api/lib/erros');
-const { carregarConfiguracao } = require('../api/lib/configuracao');
+const telefones = require('../api/lib/domain/telefones');
+const senha = require('../api/lib/seguranca/senha');
+const datas = require('../api/lib/domain/datas');
+const textos = require('../api/lib/domain/textos');
+const conversa = require('../api/lib/domain/conversa');
+const dto = require('../api/lib/dto/dto');
+const anexos = require('../api/lib/domain/anexos');
+const promocoes = require('../api/lib/domain/promocoes');
+const totp = require('../api/lib/seguranca/totp');
+const filaEnvios = require('../api/lib/domain/fila-envios');
+const { criarClienteBrevo } = require('../api/lib/clientes/cliente-brevo');
+const { ErroAplicacao, ErroValidacao } = require('../api/lib/http/erros');
+const { carregarConfiguracao } = require('../api/lib/http/configuracao');
 const { migrarEstado, criarRepositorioEstado, VERSAO_ATUAL } =
-  require('../api/lib/repositorio-estado');
+  require('../api/lib/repositories/repositorio-estado');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

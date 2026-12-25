@@ -4,7 +4,7 @@ Mapa das tabelas do painel da automação, conferido nas migrations
 `painel/api/migrations/001-criar-tabelas-do-painel.sql`,
 `002-anexos-e-promocoes.sql` e
 `003-auditoria-schemas-e-anexos-em-arquivo.sql` (a `schema_migrations`
-é criada pelo aplicador em `painel/api/lib/banco/migrations.js`).
+é criada pelo aplicador em `painel/api/lib/repositories/banco/migrations.js`).
 Só estrutura: nenhum dado real neste documento nem na imagem. A
 imagem abaixo é o desenho das migrations `001`–`002`; a `003`
 (auditoria, schemas/views e anexo em arquivo) está no Mermaid e no

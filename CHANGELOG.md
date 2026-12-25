@@ -5,6 +5,17 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/).
 
 ## [Não publicado]
 
+### Alterado — backend em pastas por camada (25/12/2026)
+
+- Etapa 2 do plano aprovado pela Suelen: `painel/api/lib/` reorganizada
+  em `services/`, `repositories/` (com `banco/` dentro), `domain/`,
+  `dto/`, `http/`, `seguranca/` e `clientes/`, nos padrões do Sistema
+  de Pedidos CardGraf. Só movimento de arquivos e ajuste de
+  `require`/caminhos (incluindo o caminho das migrations); nenhuma
+  lógica, tabela ou comportamento mudou. Suíte completa verde antes e
+  depois, com o mesmo número de conferências. Trabalho na branch
+  `dev`, sem tocar na `main` nem na VPS.
+
 ### Adicionado — mapa e dicionário de estudo (25/12/2026)
 
 - Etapa 1 do plano aprovado pela Suelen: `docs/estudo/MAPA.md` em

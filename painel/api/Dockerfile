@@ -9,7 +9,7 @@ WORKDIR /app
 # arquivos mesmo se eles chegarem com permissão restrita na origem
 # (ex.: zip gerado com arquivos 660 — erro real EACCES em 20/12/2026).
 COPY --chown=node:node package.json package-lock.json ./
-# Única dependência: driver pg do PostgreSQL (ver api/lib/banco/conexao.js).
+# Única dependência: driver pg do PostgreSQL (ver api/lib/repositories/banco/conexao.js).
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY --chown=node:node api ./api
 RUN chmod -R a+rX /app && mkdir -p /data/anexos && chown -R node:node /data

@@ -67,21 +67,22 @@ internos (n8n, WAHA) falam com ele.
 - `server.js` — a **fachada HTTP**: recebe cada pedido que chega pela
   rede, confere login/sessão, chama o serviço certo e devolve a
   resposta. Ele traduz, não decide.
-- `lib/servico-*.js` — os **serviços**: onde a regra de aplicação
+- `lib/services/servico-*.js` — os **serviços**: onde a regra de aplicação
   mora (painel, envios, resposta automática, promoções, saúde,
   segurança, alertas, sessão do WhatsApp).
-- `lib/cliente-*.js` — os **clientes externos**: como falar com cada
+- `lib/clientes/cliente-*.js` — os **clientes externos**: como falar com cada
   sistema de fora (WAHA, n8n, sistema de gestão, Brevo para e-mail).
-- `lib/dto.js` — a **fronteira de validação**: tudo que entra ou sai
+- `lib/dto/dto.js` — a **fronteira de validação**: tudo que entra ou sai
   passa por aqui e é conferido campo a campo.
-- `lib/repositorio-banco.js` e `lib/banco/` — o **repositório**: o
+- `lib/repositories/repositorio-banco.js` e `lib/repositories/banco/` — o **repositório**: o
   único lugar que fala SQL com o PostgreSQL.
-- `lib/telefones.js`, `datas.js`, `textos.js`, `conversa.js`,
-  `senha.js`, `totp.js`, `anexos.js`, `promocoes.js`,
+- `lib/domain/telefones.js`, `datas.js`, `textos.js`, `conversa.js`,
+  `anexos.js`, `promocoes.js`,
   `fila-envios.js` — **regras puras**: contas e decisões sem rede e
   sem banco, fáceis de testar sozinhas (telefone sem o nono dígito,
   janela de envio, máquina de estados da conversa etc.).
-- `lib/erros.js` e `lib/log.js` — erros com causa nomeada e registro
+- `lib/seguranca/senha.js` e `totp.js` — senha com hash e código 2FA.
+- `lib/http/erros.js`, `http-json.js`, `configuracao.js` e `lib/http/log.js` — erros com causa nomeada e registro
   do que aconteceu, sem segredo e sem conteúdo de mensagem.
 - `migrations/` — a história da estrutura do banco, em arquivos SQL
   numerados.
@@ -142,18 +143,18 @@ variáveis local, em simulação por padrão.
 
 | Quero mudar… | Mexo em… | E confiro… |
 |---|---|---|
-| Texto da mensagem das lojas | Painel, aba Mensagem (uso); padrão em `painel/api/lib/textos.js` | Simulação antes de envio real |
+| Texto da mensagem das lojas | Painel, aba Mensagem (uso); padrão em `painel/api/lib/domain/textos.js` | Simulação antes de envio real |
 | Texto da resposta automática | Painel, aba Mensagem; padrão em `textos.js` | Teste de fluxo com celular de casa |
-| Janela de dias/horários de envio | Painel, aba Início; regra em `lib/datas.js` | Espelhar no workflow da VPS |
-| Limite de 15 envios/dia | `lib/fila-envios.js` + `servico-envios.js` | Teste de limite global em `falhas.js` |
+| Janela de dias/horários de envio | Painel, aba Início; regra em `lib/domain/datas.js` | Espelhar no workflow da VPS |
+| Limite de 15 envios/dia | `lib/domain/fila-envios.js` + `servico-envios.js` | Teste de limite global em `falhas.js` |
 | Quem pode ser contatado | Workflow (`vps/` e `notebook/`) + `servico-painel.js` | Só "Não contatado", sem opt-out |
 | Pausa entre envios | Nó Wait do workflow; valor vem do painel | Nunca pausa dentro do Code (erro 11) |
-| Regra de telefone / nono dígito | `lib/telefones.js` | Espelhar nos dois workflows |
-| Conversa e protocolo | `lib/conversa.js` + `servico-resposta-automatica.js` | Estados e encaminhamento |
-| Promoções e listas | `servico-promocoes.js` + `lib/promocoes.js` | Limite global e opt-out central |
-| Login, senha, 2FA | `server.js` + `servico-seguranca.js` + `lib/senha.js`/`totp.js` | Bloqueio de tentativas e auditoria |
+| Regra de telefone / nono dígito | `lib/domain/telefones.js` | Espelhar nos dois workflows |
+| Conversa e protocolo | `lib/domain/conversa.js` + `servico-resposta-automatica.js` | Estados e encaminhamento |
+| Promoções e listas | `servico-promocoes.js` + `lib/domain/promocoes.js` | Limite global e opt-out central |
+| Login, senha, 2FA | `server.js` + `servico-seguranca.js` + `lib/seguranca/senha.js`/`totp.js` | Bloqueio de tentativas e auditoria |
 | Aparência da tela | `painel/web/style.css` e `index.html` | Teste visual no celular dela |
-| Comportamento de um botão | `painel/web/app.js` + rota em `server.js` | DTO em `lib/dto.js` |
+| Comportamento de um botão | `painel/web/app.js` + rota em `server.js` | DTO em `lib/dto/dto.js` |
 | Estrutura do banco | Migration nova em `painel/api/migrations/` | Nunca editar migration aplicada |
 | Alertas por e-mail | `servico-alertas.js` + `cliente-brevo.js` | Anti-spam de 1 por hora |
 | Backup | `vps/backup.sh` e scripts irmãos | Teste de restauração |
@@ -270,7 +271,7 @@ migrations já rodaram.
   em SQL. O serviço pede "guarda este contato"; o repositório sabe
   como. Trocar o banco mexe aqui, não no resto.
 - **DTO** — o "formulário conferido" da fronteira: todo dado que
-  entra ou sai é validado e convertido num lugar só (`lib/dto.js`).
+  entra ou sai é validado e convertido num lugar só (`lib/dto/dto.js`).
   Campo errado vira erro nomeando o campo.
 - **Migration** — um arquivo SQL numerado que muda a estrutura do
   banco (cria tabela, coluna…). Roda uma vez, na subida, e fica

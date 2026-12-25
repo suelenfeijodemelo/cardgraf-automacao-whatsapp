@@ -30,10 +30,10 @@ async function main() {
       'teste do banco pulado.');
     return;
   }
-  const { RepositorioPostgres } = require('../api/lib/banco/repositorio');
-  const { listarMigrations } = require('../api/lib/banco/migrations');
-  const { criarRepositorioBanco } = require('../api/lib/repositorio-banco');
-  const { estadoPadrao } = require('../api/lib/repositorio-estado');
+  const { RepositorioPostgres } = require('../api/lib/repositories/banco/repositorio');
+  const { listarMigrations } = require('../api/lib/repositories/banco/migrations');
+  const { criarRepositorioBanco } = require('../api/lib/repositories/repositorio-banco');
+  const { estadoPadrao } = require('../api/lib/repositories/repositorio-estado');
 
   const db = newDb({ noAstCoverageCheck: true });
   const { Pool } = db.adapters.createPg();

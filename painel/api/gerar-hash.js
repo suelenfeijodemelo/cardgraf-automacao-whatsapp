@@ -2,7 +2,7 @@
 // PAINEL_SENHA_HASH. Uso: node painel/api/gerar-hash.js  (a senha é lida do terminal,
 // sem aparecer; nunca passe a senha como argumento nem pelo chat).
 'use strict';
-const { gerarHashSenha } = require('./lib/senha');
+const { gerarHashSenha } = require('./lib/seguranca/senha');
 const readline = require('node:readline');
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stderr });

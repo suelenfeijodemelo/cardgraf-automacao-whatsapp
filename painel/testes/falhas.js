@@ -11,21 +11,21 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 
-const { RepositorioMemoria } = require('../api/lib/banco/repositorio');
-const { criarRepositorioBanco } = require('../api/lib/repositorio-banco');
-const { estadoPadrao } = require('../api/lib/repositorio-estado');
-const { criarServicoEnvios } = require('../api/lib/servico-envios');
-const { criarServicoPromocoes } = require('../api/lib/servico-promocoes');
-const { criarServicoAlertas } = require('../api/lib/servico-alertas');
-const { criarClienteBrevo } = require('../api/lib/cliente-brevo');
+const { RepositorioMemoria } = require('../api/lib/repositories/banco/repositorio');
+const { criarRepositorioBanco } = require('../api/lib/repositories/repositorio-banco');
+const { estadoPadrao } = require('../api/lib/repositories/repositorio-estado');
+const { criarServicoEnvios } = require('../api/lib/services/servico-envios');
+const { criarServicoPromocoes } = require('../api/lib/services/servico-promocoes');
+const { criarServicoAlertas } = require('../api/lib/services/servico-alertas');
+const { criarClienteBrevo } = require('../api/lib/clientes/cliente-brevo');
 const { criarServicoSaude, lerStatusBackup } =
-  require('../api/lib/servico-saude');
-const { conferirSenha } = require('../api/lib/senha');
+  require('../api/lib/services/servico-saude');
+const { conferirSenha } = require('../api/lib/seguranca/senha');
 const http = require('node:http');
-const { criarClienteWaha } = require('../api/lib/cliente-waha');
+const { criarClienteWaha } = require('../api/lib/clientes/cliente-waha');
 const { criarServicoSessaoWhatsapp } =
-  require('../api/lib/servico-sessao-whatsapp');
-const { criarServicoPainel } = require('../api/lib/servico-painel');
+  require('../api/lib/services/servico-sessao-whatsapp');
+const { criarServicoPainel } = require('../api/lib/services/servico-painel');
 
 let total = 0;
 function ok(condicao, nome) {

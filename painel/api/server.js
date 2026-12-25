@@ -7,13 +7,13 @@
 // painel-web (nginx, proxy /api para cá); a API só serve estáticos no
 // fallback local documentado (PAINEL_SERVIR_ESTATICO=true). O resto
 // mora em camadas:
-// - lib/configuracao.js      ambiente validado na subida, sem expor segredo
-// - lib/dto.js               validação/conversão nas fronteiras (DTOs)
-// - lib/repositorio-banco.js  estado no PostgreSQL (migrations SQL em
+// - lib/http/configuracao.js      ambiente validado na subida, sem expor segredo
+// - lib/dto/dto.js               validação/conversão nas fronteiras (DTOs)
+// - lib/repositories/repositorio-banco.js  estado no PostgreSQL (migrations SQL em
 //                              painel/api/migrations/; importa o estado.json
 //                              antigo uma única vez, com backup)
-// - lib/cliente-*.js         WAHA, sistema de gestão e n8n (infraestrutura)
-// - lib/servico-*.js         aplicação: painel e resposta automática
+// - lib/clientes/cliente-*.js         WAHA, sistema de gestão e n8n (infraestrutura)
+// - lib/services/servico-*.js         aplicação: painel e resposta automática
 // - lib/telefones|senha|datas|textos|conversa.js  regras puras testáveis
 //
 // Segurança: login próprio com senha em hash scrypt, sessão em cookie
@@ -33,27 +33,27 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const { carregarConfiguracao } = require('./lib/configuracao');
-const { ErroAplicacao, ErroValidacao } = require('./lib/erros');
-const { logInfo, logErro } = require('./lib/log');
-const dto = require('./lib/dto');
-const { criarRepositorioBanco } = require('./lib/repositorio-banco');
-const { criarClienteWaha } = require('./lib/cliente-waha');
-const { criarClienteGestao } = require('./lib/cliente-gestao');
-const { criarClienteN8n } = require('./lib/cliente-n8n');
+const { carregarConfiguracao } = require('./lib/http/configuracao');
+const { ErroAplicacao, ErroValidacao } = require('./lib/http/erros');
+const { logInfo, logErro } = require('./lib/http/log');
+const dto = require('./lib/dto/dto');
+const { criarRepositorioBanco } = require('./lib/repositories/repositorio-banco');
+const { criarClienteWaha } = require('./lib/clientes/cliente-waha');
+const { criarClienteGestao } = require('./lib/clientes/cliente-gestao');
+const { criarClienteN8n } = require('./lib/clientes/cliente-n8n');
 const { criarServicoRespostaAutomatica } =
-  require('./lib/servico-resposta-automatica');
-const { criarServicoPainel } = require('./lib/servico-painel');
-const { criarServicoPromocoes } = require('./lib/servico-promocoes');
-const { criarServicoSeguranca } = require('./lib/servico-seguranca');
-const { criarServicoSaude } = require('./lib/servico-saude');
-const { criarServicoEnvios } = require('./lib/servico-envios');
-const { criarServicoAlertas } = require('./lib/servico-alertas');
+  require('./lib/services/servico-resposta-automatica');
+const { criarServicoPainel } = require('./lib/services/servico-painel');
+const { criarServicoPromocoes } = require('./lib/services/servico-promocoes');
+const { criarServicoSeguranca } = require('./lib/services/servico-seguranca');
+const { criarServicoSaude } = require('./lib/services/servico-saude');
+const { criarServicoEnvios } = require('./lib/services/servico-envios');
+const { criarServicoAlertas } = require('./lib/services/servico-alertas');
 const { criarServicoSessaoWhatsapp } =
-  require('./lib/servico-sessao-whatsapp');
-const { criarClienteBrevo } = require('./lib/cliente-brevo');
-const { comparacaoSegura, conferirSenha, hashToken } = require('./lib/senha');
-const { agoraISO } = require('./lib/datas');
+  require('./lib/services/servico-sessao-whatsapp');
+const { criarClienteBrevo } = require('./lib/clientes/cliente-brevo');
+const { comparacaoSegura, conferirSenha, hashToken } = require('./lib/seguranca/senha');
+const { agoraISO } = require('./lib/domain/datas');
 
 // Configuração validada na subida: o que falta ou está em formato
 // inválido aparece no log com o nome da variável, sem valor de segredo.

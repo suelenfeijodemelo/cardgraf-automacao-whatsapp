@@ -112,9 +112,9 @@ daqui a meses. Mapa completo em [`ARQUITETURA.md`](ARQUITETURA.md).
     de efeito: quem decide é `api/lib/`, quem envia/salva/marca é o
     serviço/cliente.
 31. **Regra única centralizada:** telefone/`@lid`/nono dígito só em
-    `api/lib/telefones.js`; data/horário (America/Recife) só em
-    `api/lib/datas.js`; hash de senha só em `api/lib/senha.js`; texto padrão só
-    em `api/lib/textos.js`. Nunca copiar a regra para outra função do
+    `api/lib/domain/telefones.js`; data/horário (America/Recife) só em
+    `api/lib/domain/datas.js`; hash de senha só em `api/lib/seguranca/senha.js`; texto padrão só
+    em `api/lib/domain/textos.js`. Nunca copiar a regra para outra função do
     painel. Exceção assumida: os workflows do n8n repetem telefone/
     horário porque o Code node não importa módulos — ao mudar a regra
     em `api/lib/`, espelhar nos dois workflows e registrar no changelog.
@@ -141,19 +141,19 @@ daqui a meses. Mapa completo em [`ARQUITETURA.md`](ARQUITETURA.md).
 38. **Log sem segredo e sem conteúdo de mensagem:** motivo + remetente
     mascarado, como já fazem as mensagens ignoradas da resposta
     automática. Formato único `[componente] mensagem` via
-    `api/lib/log.js`.
+    `api/lib/http/log.js`.
 39. **Camadas separadas, fachada fina:** `painel/api/server.js` só tem
     rotas HTTP, login/sessão e arquivos da tela. Aplicação mora nos
-    serviços (`api/lib/servico-*.js`), API externa nos clientes
-    (`api/lib/cliente-*.js`), persistência no repositório do banco
-    (`api/lib/repositorio-banco.js` + `api/lib/banco/`) e regra pura em
+    serviços (`api/lib/services/servico-*.js`), API externa nos clientes
+    (`api/lib/clientes/cliente-*.js`), persistência no repositório do banco
+    (`api/lib/repositories/repositorio-banco.js` + `api/lib/repositories/banco/`) e regra pura em
     `api/lib/` sem rede. Backend em `painel/api/`, frontend estático em
     `painel/web/`, testes em `painel/testes/`.
     Rota não ganha regra de negócio; serviço não monta HTTP; cliente
     não decide comportamento.
 40. **DTO em toda fronteira:** entrada da tela, webhook do WAHA,
     execução do workflow e resposta de API externa (WAHA, gestão, n8n)
-    são validados e convertidos em `api/lib/dto.js`, num lugar só. Campo
+    são validados e convertidos em `api/lib/dto/dto.js`, num lugar só. Campo
     errado gera erro nomeando o campo. Dentro do painel só circulam
     objetos já conferidos.
 41. **Banco de dados de verdade (decisão da Suelen, 21/12/2026):**
@@ -168,13 +168,13 @@ daqui a meses. Mapa completo em [`ARQUITETURA.md`](ARQUITETURA.md).
     banco com `vps/backup-banco.sh`, fora da VPS e nunca no GitHub.
 42. **Configuração validada na subida:** variável que falta ou está em
     formato inválido aparece no log com o nome da variável e o que
-    fazer, sem imprimir valor de segredo (`api/lib/configuracao.js`).
+    fazer, sem imprimir valor de segredo (`api/lib/http/configuracao.js`).
     Falha fechada continua: sem número esperado válido, nada envia.
 43. **Erro com causa nomeada e envelope único:** toda resposta de erro
     da API sai como `{ erro, codigo, campo? }`, com `codigo` estável em
     pt-BR maiúsculas (tabela no README) e `campo` na validação de entrada. Erro que
     chega na tela ou no log diz o que falhou (campo, serviço, status),
-    nunca só "algo deu errado" (`api/lib/erros.js`). Corpo de erro de
+    nunca só "algo deu errado" (`api/lib/http/erros.js`). Corpo de erro de
     API externa é resumido sem vazar segredo nem telefone inteiro.
 44. **Dependência só com justificativa registrada:** o painel tem uma
     única dependência, o driver `pg` do PostgreSQL (protocolo com
@@ -201,7 +201,7 @@ daqui a meses. Mapa completo em [`ARQUITETURA.md`](ARQUITETURA.md).
     segredo, IP ou número real), tudo no mesmo conjunto.
 48. **Anexo da mensagem validado por conteúdo:** imagem JPG/PNG/WebP
     ou PDF de até 5 MB, conferido pela assinatura do arquivo em
-    `api/lib/anexos.js` (renomear extensão não engana), guardado no
+    `api/lib/domain/anexos.js` (renomear extensão não engana), guardado no
     banco fora do repositório e enviado com o texto como legenda.
     Anexo recusado pelo WAHA não marca como enviado e registra o
     motivo.

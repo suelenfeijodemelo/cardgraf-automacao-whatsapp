@@ -360,7 +360,7 @@ diário é automático, sem confirmação digitada.
 ## Anexo da mensagem e listas de promoção (21/12/2026)
 
 - **Anexo:** aba Mensagem, imagem JPG/PNG/WebP ou PDF até 5 MB,
-  validado por conteúdo em `api/lib/anexos.js`; metadados na tabela
+  validado por conteúdo em `api/lib/domain/anexos.js`; metadados na tabela
   `anexos` e arquivo no volume de dados (migrations `002`/`003`). Enviado com o texto como legenda via
   `sendImage`/`sendFile` do WAHA no teste de fluxo e no workflow da
   VPS (a config interna entrega o anexo ao workflow; reimportar o
@@ -368,8 +368,8 @@ diário é automático, sem confirmação digitada.
   enviado e registra o motivo. Notebook sem painel: só texto.
 - **Promoções:** aba Promoções, listas nomeadas com mensagem própria,
   números colados/CSV deduplicados sem o nono dígito
-  (`api/lib/promocoes.js`), anexo opcional por campanha e serviço
-  `api/lib/servico-promocoes.js` com todas as travas e o limite de
+  (`api/lib/domain/promocoes.js`), anexo opcional por campanha e serviço
+  `api/lib/services/servico-promocoes.js` com todas as travas e o limite de
   **15 envios/dia no total** (histórico em `promocoes_historico`, data
   de Recife). Opt-out permanente em `optouts`: SAIR vale mesmo com a
   resposta automática desligada, e a limpeza do banco preserva
