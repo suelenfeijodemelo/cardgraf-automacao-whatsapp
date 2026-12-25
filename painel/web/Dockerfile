@@ -5,8 +5,9 @@ FROM nginx:1.27.3-alpine
 # chmod a+rX: arquivo vindo de zip com permissão restrita já quebrou o
 # painel uma vez (EACCES em 20/12/2026) — a imagem garante a leitura.
 COPY web/nginx.conf /etc/nginx/conf.d/default.conf
-COPY web/index.html web/app.js web/style.css \
+COPY web/index.html web/style.css \
      web/favicon.svg web/favicon-16.png web/favicon-32.png \
      /usr/share/nginx/html/
+COPY web/js /usr/share/nginx/html/js
 RUN chmod -R a+rX /usr/share/nginx/html /etc/nginx/conf.d
 EXPOSE 80

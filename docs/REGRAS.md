@@ -106,7 +106,7 @@ Mesmos princípios do Sistema de Pedidos CardGraf, para corrigir fácil
 daqui a meses. Mapa completo em [`ARQUITETURA.md`](ARQUITETURA.md).
 
 30. **Separação de responsabilidades:** tela (`painel/web/` —
-    `index.html`, `app.js`, `style.css`) só mostra e pede;
+    `index.html`, módulos `js/` por aba, `style.css`) só mostra e pede;
     `painel/api/server.js` é a fachada HTTP fina (rotas, login/sessão,
     estáticos); regra pura mora em `painel/api/lib/`. Decisão separada
     de efeito: quem decide é `api/lib/`, quem envia/salva/marca é o

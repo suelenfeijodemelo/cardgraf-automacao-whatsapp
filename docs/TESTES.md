@@ -118,7 +118,7 @@ e n8n falsos, e exercita o caminho completo por HTTP — é o
   sem WhatsApp, sessão caída e resposta automática desligada; envio da
   prospecção, resposta e detalhes até o encaminhamento marcado como
   teste, sem contar nas enviadas hoje nem marcar loja.
-- Sem limpar banco no painel: a tela não tem cartão/botão, o `app.js`
+- Sem limpar banco no painel: a tela não tem cartão/botão, os módulos `js/` da tela
   não chama a rota e `POST /api/banco/limpar` responde 404 mesmo
   logada, sem apagar histórico, listas, anexo ou opt-outs.
 - Logout encerrando a sessão.

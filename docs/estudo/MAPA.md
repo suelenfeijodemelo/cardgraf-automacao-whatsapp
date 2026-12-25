@@ -47,8 +47,10 @@ e sem segredo:
 
 - `index.html` — a estrutura da página: abas Início, Fila, Histórico,
   Mensagem e Promoções, cartões e botões.
-- `app.js` — o comportamento da tela: pede dados ao backend, desenha
-  os cartões, manda os comandos quando um botão é tocado.
+- `js/` — o comportamento da tela, um módulo por aba: `comum.js`
+  (base: API, avisos, confirmação), `inicio.js`, `fila.js`,
+  `historico.js`, `mensagem.js`, `promocoes.js`, `seguranca.js`
+  (2FA) e `navegacao.js` (abas e login, carrega por último).
 - `style.css` — a aparência: cores, tamanhos, celular primeiro e
   grade larga no computador.
 - `favicon.*` — o ícone CG da aba do navegador.
@@ -158,7 +160,7 @@ variáveis local, em simulação por padrão.
 | Promoções e listas | `servico-promocoes.js` + `lib/domain/promocoes.js` | Limite global e opt-out central |
 | Login, senha, 2FA | `rotas/autenticacao.js` + `servico-seguranca.js` + `lib/seguranca/senha.js`/`totp.js` | Bloqueio de tentativas e auditoria |
 | Aparência da tela | `painel/web/style.css` e `index.html` | Teste visual no celular dela |
-| Comportamento de um botão | `painel/web/app.js` + rota em `painel/api/rotas/` | DTO em `lib/dto/dto.js` |
+| Comportamento de um botão | módulo da aba em `painel/web/js/` + rota em `painel/api/rotas/` | DTO em `lib/dto/dto.js` |
 | Estrutura do banco | Migration nova em `painel/api/migrations/` | Nunca editar migration aplicada |
 | Alertas por e-mail | `servico-alertas.js` + `cliente-brevo.js` | Anti-spam de 1 por hora |
 | Backup | `vps/backup.sh` e scripts irmãos | Teste de restauração |

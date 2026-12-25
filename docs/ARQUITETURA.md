@@ -97,7 +97,7 @@ Caddy. Alternativas de acesso: subdomínio + Caddy
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │ Tela (painel/web/)                                       │
-│ index.html + style.css + app.js — só mostra e pede;         │
+│ index.html + style.css + js/ (módulos por aba) — mostra e pede;         │
 │ nenhuma regra de negócio nem segredo no navegador           │
 ├─────────────────────────────────────────────────────────────┤
 │ Fachada HTTP (painel/api/server.js, ~280 linhas)                │
@@ -337,7 +337,7 @@ limite de 15 e sem marcar loja.
 | Falar com WAHA/gestão/n8n, timeout, erro externo | `painel/api/lib/clientes/cliente-*.js` e `api/lib/http/http-json.js` |
 | Variável faltando/inválida na subida | `painel/api/lib/http/configuracao.js` e log `[configuracao]` |
 | Rota nova ou status HTTP | controller da área em `painel/api/rotas/` + DTO, teste no guarda-chuva de rotas, README e Postman |
-| Tela, abas, botões | `painel/web/` (`index.html`, `app.js`, `style.css`) |
+| Tela, abas, botões | `painel/web/` (`index.html`, `js/` por aba, `style.css`) |
 | Envio em lote, reserva, marcação na gestão | workflow em `vps/` (e `notebook/`) |
 | Instalação, portas, firewall, webhook | `vps/*.sh`, `vps/compose*.yaml` |
 | Erro já conhecido | `docs/ERROS-E-CORRECOES.md` antes de investigar do zero |
@@ -380,9 +380,11 @@ limite de 15 e sem marcar loja.
   workflows e registrar no changelog. *Rodada futura:* gerar os
   workflows a partir de uma fonte única versionada, com teste de
   paridade que compara o código embutido com `api/lib/`.
-- **`web/app.js` é um arquivo só**. *Rodada futura:* separar por aba
-  (início/fila/histórico/mensagem) se crescer; por ora o tamanho não
-  justifica o risco.
+- **Frontend em módulos por aba (Etapa 4, 25/12/2026):** o antigo
+  `web/app.js` (954 linhas) virou `web/js/` — `comum`, `inicio`,
+  `fila`, `historico`, `mensagem`, `promocoes`, `seguranca` e
+  `navegacao` (carrega por último), sem build e sem mudar
+  comportamento.
 - **Scripts de instalação repetem trechos** entre notebook e VPS.
   *Rodada futura:* biblioteca shell comum, se um terceiro ambiente
   aparecer.

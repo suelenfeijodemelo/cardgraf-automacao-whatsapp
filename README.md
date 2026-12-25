@@ -246,7 +246,9 @@ painel/
 │   └── Dockerfile
 ├── web/                  # frontend estático (sem build)
 │   ├── index.html
-│   ├── app.js
+│   ├── js/               # módulos por aba (comum, inicio, fila,
+│   │                     # historico, mensagem, promocoes,
+│   │                     # seguranca, navegacao)
 │   └── style.css
 └── testes/               # unitarios.js + banco.js + mock-e-teste.js
 ```
@@ -656,7 +658,7 @@ caminho certo quando o volume ou a criticidade crescerem.
 ├── .env.example              # modelo das variáveis (só placeholders)
 ├── painel/
 │   ├── api/                  # backend: server.js, lib/ em camadas, migrations/
-│   ├── web/                  # frontend estático: index.html, app.js, style.css
+│   ├── web/                  # frontend estático: index.html, js/ por aba, style.css
 │   └── testes/               # unitarios.js + banco.js + mock-e-teste.js
 ├── notebook/                 # compose, instaladores e workflow manual
 ├── vps/                      # compose (+ acesso público), instalador, backup/

@@ -5,6 +5,23 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/).
 
 ## [Não publicado]
 
+### Alterado — frontend em módulos por aba (25/12/2026)
+
+- Etapa 4 do plano aprovado pela Suelen: `painel/web/app.js`
+  (954 linhas) dividido em `painel/web/js/` — `comum.js` (base:
+  API, avisos, confirmação), `inicio.js`, `fila.js`,
+  `historico.js`, `mensagem.js` (com anexo), `promocoes.js`,
+  `seguranca.js` (2FA) e `navegacao.js` (abas/login, carrega por
+  último) — sem build, HTML/CSS e comportamento idênticos.
+  `index.html` carrega os módulos na ordem com versão na URL,
+  Dockerfile copia `web/js/` e o fallback estático local da API
+  aceita a subpasta `js/` (nunca `..`). Conferência de que nenhuma
+  função, botão, rota ou aba sumiu (29 funções, 32 `onclick`, 37
+  rotas `/api` antes e depois) e suíte completa verde antes (141) e
+  depois (142, com a conferência nova dos módulos servidos).
+  Trabalho na branch `dev`, sem tocar na `main` nem na VPS; teste
+  visual da Suelen no celular pendente antes de promover.
+
 ### Alterado — rotas em controllers por área (25/12/2026)
 
 - Etapa 3 do plano aprovado pela Suelen: `painel/api/server.js`

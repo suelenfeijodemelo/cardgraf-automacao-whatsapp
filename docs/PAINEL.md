@@ -4,7 +4,7 @@
 > e de qualquer lugar, como o painel do Sistema de Pedidos.** Implementado
 > na pasta [`painel/`](../painel/) — backend em `painel/api/`
 > (`server.js`, `api/lib/` em camadas, `api/migrations/` SQL), frontend
-> estático em `painel/web/` (`index.html`, `app.js`, `style.css` e o
+> estático em `painel/web/` (`index.html`, módulos `js/` por aba, `style.css` e o
 > favicon CG da aba do navegador — `favicon.svg`, `favicon-16.png`,
 > `favicon-32.png`, mesmo ícone do Sistema CardGraf, ligados no
 > `index.html` com versão na URL contra cache) e testes

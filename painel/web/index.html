@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <!-- CardGraf SG — tela do painel da automação (painel/web/).
      Só mostra e pede: nenhuma regra de negócio nem segredo aqui; quem
-     decide e confere é a API (painel/api/). Comportamento em app.js,
+     decide e confere é a API (painel/api/). Comportamento nos módulos
+     de js/ (um por aba, comum primeiro, navegação por último),
      visual em style.css. -->
 <html lang="pt-BR">
 <head>
@@ -482,6 +483,15 @@
   </div>
 </div>
 
-<script src="app.js?v=20261221-janela-sessao"></script>
+<!-- Módulos por aba, nesta ordem: comum (base), abas, navegação
+     por último (liga as abas e faz a primeira carga). -->
+<script src="js/comum.js?v=20261225-modulos"></script>
+<script src="js/inicio.js?v=20261225-modulos"></script>
+<script src="js/fila.js?v=20261225-modulos"></script>
+<script src="js/historico.js?v=20261225-modulos"></script>
+<script src="js/mensagem.js?v=20261225-modulos"></script>
+<script src="js/promocoes.js?v=20261225-modulos"></script>
+<script src="js/seguranca.js?v=20261225-modulos"></script>
+<script src="js/navegacao.js?v=20261225-modulos"></script>
 </body>
 </html>

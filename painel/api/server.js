@@ -164,7 +164,9 @@ const TIPOS = { '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 function servirEstatico(res, caminho) {
   const nome = caminho === '/' ? 'index.html' : caminho.slice(1);
-  if (!/^[a-z0-9._-]+$/i.test(nome)) {
+  // Módulos da tela moram em js/ (Etapa 4): subpasta simples é
+  // permitida, mas ".." nunca — nada fora da pasta pública.
+  if (!/^[a-z0-9._/-]+$/i.test(nome) || nome.includes('..')) {
     return erroJson(res, 404, 'Não encontrado.', 'ROTA_NAO_ENCONTRADA');
   }
   fs.readFile(path.join(config.diretorioPublico, nome), (err, dados) => {

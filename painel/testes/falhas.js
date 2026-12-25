@@ -665,6 +665,10 @@ async function main() {
     const tryFiles = /location \/ \{[^}]*try_files ([^;]+);/s
       .exec(nginxConf)[1].trim().split(/\s+/);
     const arquivosWeb = new Set(fs.readdirSync(path.join(raiz, 'painel', 'web')));
+    // Módulos da tela em js/ (Etapa 4) entram no mesmo mapa.
+    for (const m of fs.readdirSync(path.join(raiz, 'painel', 'web', 'js'))) {
+      arquivosWeb.add(`js/${m}`);
+    }
     const resolver = (uri) => {
       for (const token of tryFiles) {
         if (token === '$uri' && arquivosWeb.has(uri.slice(1))) return 200;
@@ -676,11 +680,22 @@ async function main() {
       }
       return 404;
     };
-    ok(resolver('/') === 200 && resolver('/app.js') === 200 &&
+    const modulosWeb = ['comum', 'inicio', 'fila', 'historico',
+      'mensagem', 'promocoes', 'seguranca', 'navegacao'];
+    const indexModulos = ler('painel', 'web', 'index.html');
+    const posicoes = modulosWeb.map((m) =>
+      indexModulos.indexOf(`src="js/${m}.js?v=`));
+    ok(resolver('/') === 200 &&
+       modulosWeb.every((m) => resolver(`/js/${m}.js`) === 200) &&
+       resolver('/app.js') === 404 &&
        resolver('/nao-existe.js') === 404 &&
+       posicoes.every((p) => p >= 0) &&
+       posicoes.every((p, i) => i === 0 || p > posicoes[i - 1]) &&
+       ler('painel', 'web', 'Dockerfile')
+         .includes('COPY web/js /usr/share/nginx/html/js') &&
        nginxConf.includes('location /api/') &&
        nginxConf.includes('proxy_pass http://painel-api:8080'),
-      'painel-web: raiz "/" serve index.html (sem 404), asset ausente é 404, /api proxia');
+      'painel-web: raiz "/" serve index.html, módulos js/ por aba na ordem (comum primeiro, navegação por último), asset ausente é 404, /api proxia');
 
     // Ícone da aba (pedido da Suelen, 25/12/2026): favicon CG do
     // Sistema CardGraf presente, ligado no index.html com versão na

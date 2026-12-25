@@ -625,7 +625,19 @@ async function ouvir(servidor) {
       !paginaSemLimpeza.includes('cartao-limpar-banco') &&
       !paginaSemLimpeza.includes('botao-limpar-banco') &&
       !paginaSemLimpeza.includes('Limpar banco de dados'));
-    const appJsSemLimpeza = await (await fetch(base + '/app.js')).text();
+    // Frontend em módulos por aba (Etapa 4): todos servidos e nenhum
+    // chama a rota removida de limpar banco.
+    const modulosWeb = ['comum', 'inicio', 'fila', 'historico',
+      'mensagem', 'promocoes', 'seguranca', 'navegacao'];
+    const textosModulos = await Promise.all(modulosWeb.map(async (m) => {
+      const r = await fetch(`${base}/js/${m}.js`);
+      return { m, status: r.status, texto: await r.text() };
+    }));
+    confere('módulos da tela servidos (js/ por aba)',
+      textosModulos.every(({ status, texto }) =>
+        status === 200 && texto.length > 100),
+      textosModulos.map(({ m, status }) => `${m}:${status}`).join(' '));
+    const appJsSemLimpeza = textosModulos.map(({ texto }) => texto).join('\n');
     confere('tela não chama rota de limpar banco',
       !appJsSemLimpeza.includes('/api/banco/limpar') &&
       !appJsSemLimpeza.includes('botao-limpar-banco'));
