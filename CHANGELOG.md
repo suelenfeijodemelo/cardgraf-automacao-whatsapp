@@ -5,6 +5,18 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/).
 
 ## [Não publicado]
 
+### Documentado — comentários de estudo no server.js (25/12/2026)
+
+- Etapa 5 do plano aprovado pela Suelen, primeiro arquivo:
+  `painel/api/server.js` comentado em português simples — no topo
+  para que serve, quem chama e o que chama; em cada função o que
+  recebe, o que devolve e um exemplo; dentro, o porquê das regras
+  (hash do token de sessão, ordem das conferências no despacho,
+  trava CSRF, limite de corpo, fallback estático). Nenhuma lógica
+  alterada: diff só com linhas de comentário adicionadas e suíte
+  completa verde antes e depois. Trabalho na branch `dev`, sem
+  tocar na `main` nem na VPS.
+
 ### Alterado — frontend em módulos por aba (25/12/2026)
 
 - Etapa 4 do plano aprovado pela Suelen: `painel/web/app.js`
