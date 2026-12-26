@@ -5,6 +5,24 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/).
 
 ## [Não publicado]
 
+### Documentado — comentários de estudo nos services (Lote 2) (25/12/2026)
+
+- Etapa 5 do plano aprovado pela Suelen, lote 2 (services):
+  os 8 arquivos de `painel/api/lib/services/` comentados em
+  português simples, um por vez — `servico-alertas.js`,
+  `servico-envios.js`, `servico-painel.js`, `servico-promocoes.js`,
+  `servico-resposta-automatica.js`, `servico-saude.js`,
+  `servico-seguranca.js` e `servico-sessao-whatsapp.js`. No topo de
+  cada um: para que serve, quem chama e o que ele chama; em cada
+  função: o que recebe, o que devolve e um exemplo; dentro, o porquê
+  das regras e cuidados (ordem das travas da reserva, SAIR antes da
+  trava de resposta desligada, aviso guardado antes de enviar,
+  anti-spam de alertas, QR como credencial, 2FA pendente antes de
+  valer). Nenhuma lógica alterada: diff de cada arquivo só com
+  linhas de comentário adicionadas (0 removidas) e suíte completa
+  verde antes e depois, com o mesmo número de conferências
+  (142). Trabalho na branch `dev`, sem tocar na `main` nem na VPS.
+
 ### Documentado — comentários de estudo nas rotas (Lote 1) (25/12/2026)
 
 - Etapa 5 do plano aprovado pela Suelen, lote 1 (controllers):
