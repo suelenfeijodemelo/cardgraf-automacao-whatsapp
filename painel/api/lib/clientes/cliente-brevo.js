@@ -8,17 +8,63 @@
 // Falha fechada e documentada: sem chave/remetente/destinatário, o
 // alerta NÃO some — fica no painel e na auditoria, e este cliente
 // devolve o erro nomeado ALERTA_EMAIL_NAO_CONFIGURADO.
+// --- Guia de estudo (Lote 3, clientes) ---
+// Para que serve: é a única peça do painel que fala com a Brevo (o
+// serviço de e-mail): manda o e-mail de alerta operacional
+// (sessão caída, backup falhou etc.) quando o serviço de alertas
+// decide que pode sair. Não decide anti-spam nem o que é problema.
+// Quem chama: server.js monta (criarClienteBrevo(config)) e
+// entrega pronto a servico-alertas.js, o único chamador. A tela
+// nunca fala com a Brevo e a chave nunca desce para o navegador.
+// O que ele chama: a API pública da Brevo por fetch direto e
+// http/erros.js (erro nomeado com código estável).
+// Porquê fetch direto, sem buscarJSON: aqui a chamada sai para a
+// internet (não é container vizinho) e o formato de erro da Brevo
+// é tratado na mão, sem repassar o corpo do provedor.
 'use strict';
 
 const { ErroAplicacao } = require('../http/erros');
 
+// Endereço oficial de envio transacional da Brevo. config.brevoUrl
+// pode trocar nos testes (servidor de mentira); em produção fica
+// este. Exportado para o teste conferir sem repetir a URL na mão.
 const URL_BREVO = 'https://api.brevo.com/v3/smtp/email';
 
+// criarClienteBrevo(config, { buscar })
+// Recebe: config (chave, remetente e destinatário do .env) e,
+// opcional, a função de busca — o padrão é o fetch do Node; o
+// teste injeta uma de mentira e nenhum e-mail real sai. Isso se
+// chama injeção de dependência, igual aos serviços receberem os
+// clientes prontos do server.js.
+// Devolve: { configurado, enviarEmail }. Exemplo:
+// const brevo = criarClienteBrevo(config); brevo.configurado().
 function criarClienteBrevo(config, { buscar = fetch } = {}) {
+  // configurado()
+  // Recebe: nada. Devolve: true só se chave, remetente E
+  // destinatário existirem; faltando qualquer um, false. Exemplo:
+  // o cartão de Saúde mostra se o alerta por e-mail está ligado.
+  // Porquê conferir os três juntos: chave sem remetente verificado
+  // ou sem destinatário também não envia — 'quase configurado' é
+  // tratado como não configurado (falha fechada e nomeada).
   const configurado = () => !!(
     config.brevoApiKey && config.alertaEmailRemetente &&
     config.alertaEmailDestinatario);
 
+  // enviarEmail({ assunto, texto })
+  // Recebe: assunto e texto puro do alerta, já montados pelo
+  // serviço de alertas (sem telefone de cliente, conversa nem
+  // segredo). Devolve: { ok: true } quando a Brevo aceita.
+  // Exemplo: enviarEmail({ assunto: 'Sessão caída', texto: '...' }).
+  // Sem configuração lança 409 ALERTA_EMAIL_NAO_CONFIGURADO antes
+  // de qualquer rede: o alerta não some, fica no painel/auditoria
+  // com o motivo — nunca finge que enviou. Assunto e texto são
+  // cortados (200/4.000 caracteres) para um texto gigante não
+  // virar recusa do provedor nem e-mail ilegível. Timeout de 15s
+  // via AbortSignal.timeout: alerta preso não pode travar quem
+  // chamou (ex.: o webhook do WAHA esperando resposta). Falha de
+  // rede e recusa da Brevo viram 502 SERVICO_EXTERNO_INDISPONIVEL,
+  // código estável para teste/tela; a chave só vai no cabeçalho
+  // api-key para a Brevo, nunca em log nem na mensagem de erro.
   async function enviarEmail({ assunto, texto }) {
     if (!configurado()) {
       throw new ErroAplicacao(
@@ -66,4 +112,6 @@ function criarClienteBrevo(config, { buscar = fetch } = {}) {
   return { configurado, enviarEmail };
 }
 
+// Exporta a fábrica e a URL oficial (para o teste). A chave fica
+// dentro do fechamento do cliente criado, fora de quem importa.
 module.exports = { criarClienteBrevo, URL_BREVO };
