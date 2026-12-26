@@ -21,6 +21,16 @@
 // se responder, recebe o "aguarde um momento" com as 3 perguntas e o
 // encaminhamento com protocolo, desde que o interruptor da resposta
 // automática esteja ligado. SAIR vale sempre, mesmo com ela desligada.
+// --- Guia de estudo (Lote 2, services) ---
+// Para que serve: listas de promoção — criar/editar/excluir e enviar
+// a campanha com as MESMAS travas da prospecção, sem afrouxar nenhuma.
+// Quem chama: rotas/promocoes.js (logada) e servico-painel.js (limite
+// no resumo; guardar/limpar anexo da mensagem, dono da tabela).
+// O que ele chama: cliente-waha.js (conferir/enviar), servico-envios.js
+// (reserva no limite global e fila idempotente), repositório (listas,
+// histórico, anexos, contatos) e domain/* (telefone, janela, textos).
+// Diferente da prospecção, quem envia aqui é o próprio painel, em
+// lote com pausa — por isso a pausa mora neste serviço (dormir).
 'use strict';
 
 const crypto = require('node:crypto');
@@ -33,6 +43,13 @@ const { resumoLimiteDiario, LIMITE_PROMOCOES_DIA } = require('../domain/promocoe
 const { listaPromocaoSaidaDTO, promocaoHistoricoSaidaDTO,
   janelaEnvioSaidaDTO } = require('../dto/dto');
 
+// criarServicoPromocoes({ config, repositorio, waha, resposta,
+// envios }, { dormir, aleatorio })
+// Recebe: as peças prontas e, opcional, como dormir/sortear a pausa
+// entre envios. Devolve as funções de lista/campanha/anexo do fim.
+// Exemplo: server.js monta com o padrão (setTimeout e Math.random);
+// o teste injeta dormir instantâneo para não esperar 60-120s por
+// número — injeção aqui é o que torna a campanha testável.
 function criarServicoPromocoes({ config, repositorio, waha, resposta, envios },
     { dormir = (ms) => new Promise(r => setTimeout(r, ms)),
       aleatorio = Math.random } = {}) {
@@ -41,6 +58,10 @@ function criarServicoPromocoes({ config, repositorio, waha, resposta, envios },
   const agora = () => config.relogioTeste
     ? new Date(config.relogioTeste) : new Date();
 
+  // limiteHoje() — Recebe: nada. Devolve o uso global de hoje pelo
+  // servico-envios (contador único). O caminho sem envios é só para
+  // teste isolado antigo; em produção o serviço central sempre existe
+  // e é ele quem manda — promoção não tem limite próprio separado.
   // Limite GLOBAL do dia (prospecção + promoções), do contador único.
   // Sem o serviço central (teste isolado antigo), cai no contador do
   // histórico de promoções — em produção o serviço sempre existe.
@@ -51,6 +72,9 @@ function criarServicoPromocoes({ config, repositorio, waha, resposta, envios },
 
   const janelaAtual = () => janelaEfetiva(cfg().janelaEnvio);
 
+  // dadosPromocoes() — Recebe: nada. Devolve listas (com dados do
+  // anexo, sem conteúdo), janela, limite do dia, histórico recente e
+  // total de opt-outs. Exemplo: abrir a aba Promoções.
   async function dadosPromocoes() {
     return {
       listas: estado().listasPromocao.map(l =>
@@ -64,12 +88,20 @@ function criarServicoPromocoes({ config, repositorio, waha, resposta, envios },
     };
   }
 
+  // guardarAnexo(anexo) — Recebe o anexo validado (ou null). Devolve
+  // o id gravado no estado/banco. Exemplo: criar lista com imagem e
+  // salvar anexo da mensagem de prospecção usam o mesmo guarda.
+  // Id aleatório: nome de arquivo repetido não sobrescreve o outro.
   function guardarAnexo(anexo) {
     if (!anexo) return null;
     const id = 'anexo-' + crypto.randomBytes(8).toString('hex');
     estado().anexos[id] = { id, ...anexo, criadoEm: agoraISO() };
     return id;
   }
+  // limparAnexosOrfaos() — Recebe: nada, devolve nada. Apaga anexo
+  // que nenhuma lista nem a mensagem de prospecção referencia mais.
+  // Exemplo: editar lista trocando o anexo chama isto. Sem a limpeza,
+  // base64 velho ficaria no banco para sempre ocupando espaço.
   // Anexo que nenhuma lista nem a mensagem usa sai do banco.
   function limparAnexosOrfaos() {
     const emUso = new Set([
@@ -81,6 +113,11 @@ function criarServicoPromocoes({ config, repositorio, waha, resposta, envios },
     }
   }
 
+  // avisoNumeros(dto) — uso interno. Recebe o DTO da lista e devolve
+  // o resumo 'x válido(s) · y duplicado(s) · inválidos: ...' que a
+  // tela mostra ao salvar. Exemplo: colar números repetidos avisa o
+  // que foi ignorado em vez de sumir em silêncio. A deduplicação em
+  // si (ignorando nono dígito) acontece no DTO, antes daqui.
   function avisoNumeros(dto) {
     const partes = [`${dto.numeros.length} número(s) válido(s)`];
     if (dto.duplicados) partes.push(`${dto.duplicados} duplicado(s) ignorado(s)`);
@@ -90,6 +127,10 @@ function criarServicoPromocoes({ config, repositorio, waha, resposta, envios },
     return partes.join(' · ') + '.';
   }
 
+  // criarLista(dto) — Recebe nome/mensagem/números/anexo validados,
+  // grava a lista, salva e devolve { ok, lista, aviso }. Exemplo:
+  // nova lista na aba Promoções. Criar não envia nada: enviar é
+  // executarLista, com todas as travas conferidas na hora.
   function criarLista(dto) {
     const lista = {
       id: 'lista-' + crypto.randomBytes(8).toString('hex'),
@@ -104,12 +145,21 @@ function criarServicoPromocoes({ config, repositorio, waha, resposta, envios },
       aviso: `Lista "${lista.nome}" criada. ${avisoNumeros(dto)}` };
   }
 
+  // buscarLista(id) — uso interno. Recebe o id e devolve a lista ou
+  // lança 404 nomeado. Exemplo: editar/excluir/executar começam aqui,
+  // para id errado falhar igual em todo lugar.
   function buscarLista(id) {
     const lista = estado().listasPromocao.find(l => l.id === id);
     if (!lista) throw new ErroAplicacao('Lista de promoção não encontrada.', 404);
     return lista;
   }
 
+  // editarLista(id, dto) — Recebe id e DTO validado, troca nome/
+  // mensagem/números, trata o anexo (novo substitui; removerAnexo
+  // limpa; nenhum dos dois mantém), limpa órfãos, salva e devolve
+  // { ok, lista, aviso }. Exemplo: corrigir a mensagem da lista.
+  // Histórico de envios não é tocado: editar a lista não reescreve
+  // o que já saiu.
   function editarLista(id, dto) {
     const lista = buscarLista(id);
     lista.nome = dto.nome;
@@ -125,6 +175,9 @@ function criarServicoPromocoes({ config, repositorio, waha, resposta, envios },
       aviso: `Lista "${lista.nome}" salva. ${avisoNumeros(dto)}` };
   }
 
+  // excluirLista(id) — Recebe o id, remove a lista, limpa anexo
+  // órfão, salva e devolve { ok, aviso }. O histórico continua:
+  // excluir a lista não apaga a prova do que foi enviado.
   function excluirLista(id) {
     const lista = buscarLista(id);
     estado().listasPromocao =
@@ -135,6 +188,11 @@ function criarServicoPromocoes({ config, repositorio, waha, resposta, envios },
       'O histórico de envios dela continua no painel.' };
   }
 
+  // registrarHistorico(lista, telefone, resultado, motivo) — uso
+  // interno. Grava o desfecho de cada número (enviado, pulado, erro)
+  // com data de Recife, guardando as últimas 1000 linhas. Exemplo:
+  // cada volta do lote registra antes de seguir. É esse histórico
+  // que a aba mostra e que alimenta a contagem do funil.
   function registrarHistorico(lista, telefone, resultado, motivo) {
     estado().promocoesHistorico.unshift({
       registradaEm: agoraISO(), listaId: lista.id, listaNome: lista.nome,
@@ -144,6 +202,27 @@ function criarServicoPromocoes({ config, repositorio, waha, resposta, envios },
     estado().promocoesHistorico = estado().promocoesHistorico.slice(0, 1000);
   }
 
+  // executarLista(id) — a campanha em si.
+  // Recebe: id da lista. Devolve { ok, enviados, resultados, limite,
+  // aviso } com o desfecho número a número (telefone formatado).
+  // Exemplo: botão Enviar da lista, logada e com confirmação na tela.
+  // Travas ANTES do lote (qualquer uma barra tudo, com motivo):
+  // interruptor ligado, sem pausa manual, dentro da janela, sem
+  // pausa automática por SAIR, limite global com restante e sessão
+  // WORKING no número esperado. Conferir tudo antes evita começar
+  // um lote que já nasceu condenado.
+  // Dentro do lote, número a número: quem pediu SAIR e quem não tem
+  // WhatsApp (com/sem nono dígito) é pulado sem consumir limite; a
+  // reserva no servico-envios vem ANTES de enviar (duplicado do dia,
+  // opt-out e limite pulam sem consumir; limite/janela fechando no
+  // meio param o lote em vez de registrar pulo para todos); erro de
+  // envio libera a reserva, registra e PARA o lote — erro sério pode
+  // ser bloqueio do número, insistir piora. Sucesso anda a fila
+  // aceito -> marcado, registra histórico, entra na resposta
+  // automática (sem reabrir conversa encaminhada nem de quem saiu),
+  // salva e só então dorme a pausa sorteada de 60-120s, se ainda
+  // houver número e limite. A frase SAIR é garantida no texto uma
+  // única vez, antes do lote (garantirOpcaoSair).
   // Executa a campanha respeitando todas as travas. Devolve o resumo
   // do que saiu, do que foi pulado e do limite do dia depois do envio.
   async function executarLista(id) {
@@ -297,4 +376,5 @@ function criarServicoPromocoes({ config, repositorio, waha, resposta, envios },
     executarLista, limiteHoje, guardarAnexo, limparAnexosOrfaos };
 }
 
+// Só a fábrica é exportada; limite puro mora em domain/promocoes.
 module.exports = { criarServicoPromocoes };
