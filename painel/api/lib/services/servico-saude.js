@@ -7,12 +7,30 @@
 // sem execução recente. Sem canal externo: o alerta aparece no painel
 // e fica registrado na auditoria (sem repetir o mesmo alerta a cada
 // abertura de tela — no máximo um registro por hora por alerta).
+// --- Guia de estudo (Lote 2, services) ---
+// Para que serve: a conferência de saúde do cartão Saúde dos
+// serviços — banco, WAHA, n8n, gestão e backup — traduzida em
+// alertas em linguagem simples, com o que fazer em cada um.
+// Quem chama: rotas/painel.js (tela logada) e o server.js numa
+// conferência periódica em segundo plano.
+// O que ele chama: os clientes (waha/n8n/gestao), o repositório
+// (banco, auditoria, estado), a resposta automática (pendências),
+// o serviço de alertas (e-mail) e domain/datas.js (janela/agenda).
+// Ele observa e avisa; NÃO conserta nada sozinho nem liga/desliga
+// envio — decisão continua sendo da dona no painel.
 'use strict';
 
 const fs = require('node:fs');
 const { agoraISO, janelaEfetiva, proximaExecucao, ultimoHorarioAgendado,
   MARGEM_ALERTA_AGENDAMENTO_MS } = require('../domain/datas');
 
+// lerStatusBackup(config)
+// Recebe: a config (caminho do status.json que o backup.sh grava).
+// Devolve { resultado, em, detalhe } com resultado sucesso,
+// sucesso_com_aviso, falha ou desconhecido. Exemplo: sem arquivo,
+// devolve desconhecido — nunca inventa 'ok' sem prova. Resultado
+// fora da lista conhecida também vira desconhecido (arquivo torto
+// não pode fingir sucesso) e o detalhe é cortado em 300 letras.
 // Status do backup: vps/backup.sh grava status.json
 // (sucesso/sucesso_com_aviso/falha). sucesso_com_aviso = pacote
 // criado, mas a sessão demorou/pediu QR ao religar (21/12/2026:
@@ -36,6 +54,12 @@ function lerStatusBackup(config) {
   }
 }
 
+// criarServicoSaude({ config, repositorio, waha, n8n, gestao,
+// resposta, alertas }) — Recebe as peças prontas do server.js e
+// devolve { verificar }. O apelido servicoAlertas existe porque
+// dentro de verificar() a lista local também se chama alertas;
+// sem apelido, um esconderia o outro. Exemplo: server.js monta e
+// entrega para rotas/painel.js e para a conferência periódica.
 function criarServicoSaude({ config, repositorio, waha, n8n, gestao, resposta, alertas: servicoAlertas }) {
   const estado = () => repositorio.estado;
   const cfg = () => estado().config;
@@ -44,6 +68,18 @@ function criarServicoSaude({ config, repositorio, waha, n8n, gestao, resposta, a
   // Último registro de cada alerta nesta subida (anti-spam da auditoria).
   const ultimoRegistro = new Map();
 
+  // verificar({ registrarAlertas })
+  // Recebe: opcional, se deve registrar os alertas (auditoria e
+  // e-mail). Devolve { verificadoEm, ok, servicos, alertas }: ok é
+  // false só com alerta crítico; aviso não derruba o ok.
+  // Exemplo: abrir a aba Início mostra serviços e alertas; a
+  // conferência periódica do server.js chama do mesmo jeito.
+  // As quatro conferências rodam juntas (Promise.all) porque são
+  // independentes e cada uma tem seu tempo limite no cliente: em
+  // fila, um serviço lento atrasaria o cartão inteiro. Peça sem
+  // conferência própria (teste antigo) responde 'sem conferência'
+  // em vez de quebrar — ausência de prova não vira prova de falha,
+  // exceto gestão não configurada, que nem vira alerta.
   async function verificar({ registrarAlertas = true } = {}) {
     const [banco, statusWaha, statusN8n, statusGestao] = await Promise.all([
       repositorio.saudeBanco
@@ -56,6 +92,12 @@ function criarServicoSaude({ config, repositorio, waha, n8n, gestao, resposta, a
         : Promise.resolve({ alcancavel: false, detalhe: 'sem conferência da gestão' }),
     ]);
 
+    // Montagem dos alertas, do mais grave para o contexto: banco e
+    // WAHA primeiro (sem eles nada anda), depois n8n/gestão, depois
+    // pendências da operação. Sessão WORKING no número errado é
+    // crítico igual a caída: enviar do número errado é pior que
+    // não enviar. Cada alerta tem codigo estável (para auditoria e
+    // e-mail) e mensagem dizendo o que conferir, sem dado sensível.
     const alertas = [];
     if (!banco.alcancavel) {
       alertas.push({ nivel: 'critico', codigo: 'BANCO_FORA',
@@ -84,6 +126,10 @@ function criarServicoSaude({ config, repositorio, waha, n8n, gestao, resposta, a
         mensagem: 'Sem contato com o sistema de gestão: fila e marcações ficam indisponíveis.' });
     }
 
+    // Pendências que só o estado conhece: encaminhamento guardado
+    // esperando reenvio, loja enviada-mas-não-marcada (risco de
+    // duplicar se prospectar de novo) e conversa parada há dias.
+    // São avisos/críticos de operação, não de serviço fora do ar.
     const pendentes = resposta ? resposta.encaminhamentosPendentes() : [];
     if (pendentes.length) {
       alertas.push({ nivel: 'aviso', codigo: 'ENCAMINHAMENTO_PENDENTE',
@@ -104,6 +150,10 @@ function criarServicoSaude({ config, repositorio, waha, n8n, gestao, resposta, a
       alertas.push({ nivel: 'aviso', codigo: 'CONVERSA_TRAVADA',
         mensagem: `${travadas} conversa(s) aguardando detalhes há mais de 7 dias.` });
     }
+    // (O bloco abaixo é a regra do alerta de agendamento; o porquê
+    // completo está no comentário original logo a seguir. Resumo:
+    // cobrar pelo disparo devido + margem, com período de graça ao
+    // ligar — nunca pela idade da última execução.)
     // Agendamento ligado mas o disparo esperado não virou execução:
     // pode ser workflow desligado no n8n ou n8n parado. A cobrança é
     // pelo disparo devido na janela configurada (9h nos dias da
@@ -151,6 +201,10 @@ function criarServicoSaude({ config, repositorio, waha, n8n, gestao, resposta, a
       }
     }
 
+    // Backup: sucesso_com_aviso com a sessão já de volta a WORKING
+    // se resolve nesta leitura (o pacote foi criado; só a volta da
+    // sessão demorou). Falha de verdade é crítico e manda rodar o
+    // backup.sh — este serviço não roda backup, só lê o status.
     const backup = lerStatusBackup(config);
     // Backup criado com sessão demorada: se a sessão já voltou a
     // WORKING, o aviso se resolve sozinho nesta leitura.
@@ -171,6 +225,10 @@ function criarServicoSaude({ config, repositorio, waha, n8n, gestao, resposta, a
           '. Rode ./backup.sh na VPS e confira a chave/destino.' });
     }
 
+    // E-mail: traduz o codigo do alerta para o tipo do serviço de
+    // alertas e manda no máximo um por tipo nesta conferência (o
+    // Set vistos); o anti-spam de 1/hora mora lá. Erro de e-mail é
+    // engolido: saúde não pode quebrar porque o aviso falhou.
     // Alertas por e-mail (Brevo): sessão caída, agendamento que não
     // rodou, backup que falhou, encaminhamento pendente. Anti-spam
     // de 1/hora/tipo e auditoria moram no serviço de alertas; sem
@@ -192,6 +250,10 @@ function criarServicoSaude({ config, repositorio, waha, n8n, gestao, resposta, a
       }
     }
 
+    // Auditoria com anti-spam próprio (1 registro/hora por codigo,
+    // na memória desta subida): abrir a tela dez vezes não grava o
+    // mesmo alerta dez vezes. Reiniciar o painel zera a memória e
+    // pode registrar de novo — aceitável, é rastro, não trava.
     if (registrarAlertas && repositorio.registrarAuditoria) {
       for (const alerta of alertas) {
         const ultimo = ultimoRegistro.get(alerta.codigo) || 0;
@@ -205,6 +267,9 @@ function criarServicoSaude({ config, repositorio, waha, n8n, gestao, resposta, a
     }
 
     return {
+    // Saída montada à mão, campo a campo (lista branca): detalhe
+    // interno de cliente/banco não vaza para a tela; backup
+    // recuperado aparece como sucesso com a explicação do atraso.
       verificadoEm: agoraISO(),
       ok: !alertas.some(a => a.nivel === 'critico'),
       servicos: {
@@ -238,4 +303,6 @@ function criarServicoSaude({ config, repositorio, waha, n8n, gestao, resposta, a
   return { verificar };
 }
 
+// lerStatusBackup também é exportada para teste direto da leitura
+// do status.json, sem precisar montar o serviço inteiro.
 module.exports = { criarServicoSaude, lerStatusBackup };
