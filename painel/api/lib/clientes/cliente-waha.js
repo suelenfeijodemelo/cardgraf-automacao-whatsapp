@@ -92,7 +92,7 @@ function criarClienteWaha(config) {
   // chatId que o próprio WAHA reconhece, { existe: false } se as
   // duas formas responderam que não existe, ou null se nenhuma
   // consulta foi conclusiva (WAHA fora, erro HTTP). Exemplo:
-  // conferirWhatsApp('5581999999999') pode devolver o chatId sem o
+  // conferirWhatsApp('55DDD9XXXXXXXX') pode devolver o chatId sem o
   // nono dígito, e é esse chatId que o envio deve usar.
   // Porquê null ≠ false: 'não consegui perguntar' não pode virar
   // 'não tem WhatsApp' e pular a loja — quem chama decide o que
