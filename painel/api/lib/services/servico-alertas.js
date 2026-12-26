@@ -7,10 +7,24 @@
 // auditoria com o motivo nomeado (falha fechada, nunca some); toda
 // tentativa é auditada sem conteúdo sensível. O e-mail NÃO leva
 // telefone de cliente, conversa nem segredo — só o fato operacional.
+// --- Guia de estudo (Lote 2, services) ---
+// Para que serve: avisar por e-mail quando algo operacional quebra
+// (sessão caída, backup falhou etc.), sem virar spam e sem vazar dado.
+// Quem chama: server.js monta; servico-saude.js avisa os problemas que
+// encontra, servico-resposta-automatica.js avisa encaminhamento pendente,
+// rotas/interno.js avisa backup falhou e rotas/painel.js expõe o botão
+// de teste e o estado para a tela.
+// O que ele chama: cliente-brevo.js (quem fala com a Brevo) e o
+// repositório (anti-spam, resultado do alerta e auditoria no banco).
+// Ele NÃO decide se há problema: quem detecta é quem chama; aqui só
+// decide se o e-mail pode sair agora e registra o que aconteceu.
 'use strict';
 
 const { logInfo, logErro } = require('../http/log');
 
+// TITULOS: nome legível de cada tipo de alerta, para o assunto do
+// e-mail. Tipo fora da lista usa o próprio código como título (ver
+// notificar), então um tipo novo nunca quebra o envio.
 const TITULOS = {
   sessao_caida: 'Sessão do WhatsApp caída',
   agendamento_nao_rodou: 'Execução agendada não rodou',
@@ -19,7 +33,19 @@ const TITULOS = {
   teste: 'Teste de alerta do painel',
 };
 
+// criarServicoAlertas({ config, repositorio, brevo })
+// Recebe: as peças já montadas pelo server.js (injeção de dependência:
+// o serviço não cria cliente nem banco, recebe pronto — é isso que
+// permite ao teste trocar a Brevo por uma de mentira).
+// Devolve: { notificar, testar, estado, TITULOS }. Exemplo: o
+// server.js chama uma vez na subida e entrega o resultado às rotas.
 function criarServicoAlertas({ config, repositorio, brevo }) {
+  // auditar(tipo, resultado, detalhe) — uso interno.
+  // Recebe o tipo do alerta, como terminou e um detalhe curto;
+  // devolve nada (só grava na auditoria). Exemplo: auditar('teste',
+  // 'enviado', '...') deixa o rastro que a aba Histórico mostra.
+  // Cuidados: detalhe cortado em 500 letras e erro de auditoria é
+  // engolido (.catch vazio) — registrar nunca pode derrubar o alerta.
   async function auditar(tipo, resultado, detalhe) {
     if (!repositorio.registrarAuditoria) return;
     await repositorio.registrarAuditoria({
@@ -28,6 +54,19 @@ function criarServicoAlertas({ config, repositorio, brevo }) {
     }).catch(() => {});
   }
 
+  // notificar(tipo, mensagem, { forcar })
+  // Recebe: o tipo (ex.: 'sessao_caida'), a mensagem em linguagem
+  // simples e, opcional, forcar=true para ignorar o anti-spam.
+  // Devolve: { enviado, motivo, aviso } — nunca lança erro, porque
+  // quem chamou já está tratando um problema; o alerta falhar não
+  // pode virar um segundo problema. Exemplo: sessão caída chama
+  // notificar('sessao_caida', '...') e segue a vida com a resposta.
+  // Ordem das conferências (porquê): 1) sem Brevo, registra e avisa
+  // que ficou só no painel (falha fechada, nunca some em silêncio);
+  // 2) anti-spam reivindicado no banco ANTES de enviar, para duas
+  // conferências ao mesmo tempo não mandarem dois e-mails; 3) só
+  // então envia. O texto fixo lembra que o e-mail não leva dado de
+  // cliente e que nada foi ligado/desligado por causa do alerta.
   // Notifica (se devido). Nunca lança: alerta não pode derrubar a
   // operação que o gerou. Devolve { enviado, motivo }.
   async function notificar(tipo, mensagem, { forcar = false } = {}) {
@@ -75,6 +114,10 @@ function criarServicoAlertas({ config, repositorio, brevo }) {
     }
   }
 
+  // testar() — Recebe: nada. Devolve o mesmo formato de notificar.
+  // Exemplo: botão 'Testar alerta' na tela; se o e-mail chegar,
+  // chave, remetente e destinatário estão certos. Força o envio
+  // porque teste que o anti-spam barra não prova nada.
   // Botão "Testar alerta" (logada): força o envio, ignorando o
   // anti-spam, para ela conferir chave/remetente/destinatário.
   async function testar() {
@@ -84,6 +127,11 @@ function criarServicoAlertas({ config, repositorio, brevo }) {
       { forcar: true });
   }
 
+  // estado() — Recebe: nada. Devolve { configurado, detalhe } para
+  // a tela mostrar se o e-mail está ligado e como ligar se não
+  // estiver. Exemplo: resumo do painel e cartão de saúde usam isto.
+  // Cuidado: só diz SIM/NÃO configurado; chave e endereços nunca
+  // vão para a tela (segredo não sai do servidor).
   function estado() {
     return {
       configurado: brevo.configurado(),
@@ -102,4 +150,6 @@ function criarServicoAlertas({ config, repositorio, brevo }) {
   return { notificar, testar, estado, TITULOS };
 }
 
+// Exporta a fábrica do serviço e os títulos (outros módulos e os
+// testes usam TITULOS para saber os tipos válidos sem copiar a lista).
 module.exports = { criarServicoAlertas, TITULOS };
