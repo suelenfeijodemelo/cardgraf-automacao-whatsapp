@@ -13,6 +13,21 @@
 //   transicionar('incerto')  -> aceito mas não marcado, ou reinício
 //                  no meio: reserva mantida, nunca reenvia sozinho
 // Simulação e teste de fluxo NÃO reservam nem consomem o limite.
+// --- Guia de estudo (Lote 2, services) ---
+// Para que serve: ser o porteiro único de TODO envio real — limite
+// global de 15/dia (prospecção + promoções), opt-out central, pausa
+// por SAIR, janela de envio e fila idempotente (não enviar 2x).
+// Quem chama: rotas/interno.js (o workflow do n8n reserva/transiciona
+// com token), rotas/painel.js (fila, opt-outs, funil, resolver
+// incerto, retomar campanha), servico-promocoes.js (reserva antes de
+// cada promoção), servico-resposta-automatica.js (registra SAIR e
+// avalia a pausa) e servico-painel.js (decisão/uso/funil no resumo).
+// O que ele chama: repositório (contador atômico e fila no
+// PostgreSQL), domain/fila-envios.js (regra pura: limite, transições,
+// chave de idempotência, funil), domain/datas.js (janela/Recife),
+// domain/telefones.js (chave sem nono dígito) e DTOs de saída.
+// Ele NÃO envia mensagem: quem envia é WAHA/workflow/promoção, só
+// depois que reservar() aqui disser permitido.
 'use strict';
 
 const crypto = require('node:crypto');
@@ -24,21 +39,47 @@ const { LIMITE_GLOBAL_DIA, transicaoValida, chaveIdempotencia,
   resumoUsoDiario, devePausarPorSair, taxasFunil } = require('../domain/fila-envios');
 const { filaSaidaDTO, optoutSaidaDTO } = require('../dto/dto');
 
+// criarServicoEnvios({ config, repositorio })
+// Recebe: config e repositório prontos. Devolve as funções da fila,
+// do limite, do opt-out, do funil e da campanha (lista no fim).
+// Exemplo: server.js monta ANTES dos outros serviços, porque
+// resposta, promoções e painel recebem este serviço pronto.
 function criarServicoEnvios({ config, repositorio }) {
+  // estado()/cfg()/agora(): leituras na hora (função, não cópia
+  // guardada), para enxergar sempre o estado atual do repositório.
+  // agora() respeita o relógio de teste da config: é assim que a
+  // suíte prova janela/limite em horários simulados sem esperar.
   const estado = () => repositorio.estado;
   const cfg = () => estado().config;
   const agora = () => config.relogioTeste
     ? new Date(config.relogioTeste) : new Date();
 
+  // janelaAtual()/dentroDaJanelaAgora(): a janela efetiva (a
+  // configurada ou o padrão) e se agora, em America/Recife, está
+  // dentro dela. Exemplo: reservar() e decisaoEnvio() consultam
+  // aqui — uma fonte só para a regra, sem cada um calcular a sua.
   // Janela de envio configurada no painel (padrão seg–sáb 8h–18h).
   const janelaAtual = () => janelaEfetiva(cfg().janelaEnvio);
   const dentroDaJanelaAgora = () => dentroDaJanela(agora(), janelaAtual());
 
+  // usoHoje() — Recebe: nada. Devolve o uso do limite global de
+  // hoje (data de Recife): enviados, restantes e por origem, já no
+  // formato da tela. Exemplo: cartão de limite e resposta da reserva.
+  // A conta mora no domain (resumoUsoDiario); aqui só busca o
+  // contador do banco e entrega — regra pura separada do efeito.
   async function usoHoje() {
     const hoje = hojeRecife(agora());
     return resumoUsoDiario(await repositorio.usoLimiteDiario(hoje), hoje);
   }
 
+  // estaEmOptout(telefone)
+  // Recebe: telefone em qualquer formato. Devolve true se a pessoa
+  // pediu SAIR alguma vez. Exemplo: fila da prospecção e promoção
+  // perguntam antes de enviar. Confere três lugares (lista em
+  // memória, contato marcado 'saiu' e tabela central) porque SAIR
+  // antigo pode estar só num deles — na dúvida, protege: quem pediu
+  // para sair nunca mais recebe, de nenhum canal. A chave é sem o
+  // nono dígito, para o mesmo número com/sem 9 casar.
   // Opt-out central: tabela única + estado em memória (quem pediu
   // SAIR antes da migration 004 também está na tabela via retrato).
   async function estaEmOptout(telefone) {
@@ -51,6 +92,12 @@ function criarServicoEnvios({ config, repositorio }) {
     return !!registro;
   }
 
+  // registrarOptout(telefone, origem, motivo)
+  // Recebe: telefone, de onde veio o SAIR e o motivo. Devolve a
+  // chave gravada (ou null sem telefone utilizável). Exemplo:
+  // resposta automática registra e os dois canais passam a barrar.
+  // Grava na memória E na tabela central: a tabela é a verdade que
+  // sobrevive a reinício; a memória faz a conferência imediata.
   async function registrarOptout(telefone, origem, motivo) {
     const chave = semNono(telefone);
     if (!chave) return null;
@@ -61,6 +108,13 @@ function criarServicoEnvios({ config, repositorio }) {
     return chave;
   }
 
+  // funil() — Recebe: nada. Devolve enviadas (prospecção+promoções),
+  // respostas, SAIR, protocolos, orçamentos, pedidos, as taxas e o
+  // detalhe por protocolo. Exemplo: cartão Funil da aba Início.
+  // Cuidados: simulação não conta como enviada; contato de teste
+  // fica fora; orçamento/pedido são marcação manual (não há
+  // integração com o Sistema de Pedidos — desenho, sem acoplamento,
+  // e a observação na saída diz isso para ninguém ler como automático).
   // Funil com o que dá para medir hoje + marcação manual de
   // orçamento/pedido. Contatos de teste ficam fora.
   async function funil() {
@@ -108,6 +162,13 @@ function criarServicoEnvios({ config, repositorio }) {
     };
   }
 
+  // avaliarPausaPorSair() — Recebe: nada. Devolve { pausada, motivo? }.
+  // Exemplo: cada SAIR novo chama isto; se a reação negativa passar
+  // do percentual configurado (com mínimo de envios), a campanha
+  // pausa sozinha e só volta na mão (retomarCampanha). É trava de
+  // proteção do número: muita gente pedindo SAIR é sinal de spam e
+  // risco de bloqueio. O motivo gravado mostra a conta (x SAIR em y
+  // enviadas) e a pausa fica auditada como ação do sistema.
   // Avalia a pausa automática por SAIR; se disparar, pausa a campanha
   // (prospecção + promoções) até retomada manual. Devolve o estado.
   async function avaliarPausaPorSair() {
@@ -138,6 +199,10 @@ function criarServicoEnvios({ config, repositorio }) {
     return { pausada: true, motivo: cfg().campanhaPausaMotivo };
   }
 
+  // retomarCampanha() — Recebe: nada. Devolve { ok, aviso } e limpa
+  // a pausa automática. Exemplo: botão Retomar na aba Início. Só
+  // limpa ESTA pausa: limite do dia, opt-out, janela e interruptor
+  // continuam valendo — retomar não é liberar geral.
   function retomarCampanha() {
     cfg().campanhaPausadaPorSair = false;
     cfg().campanhaPausaMotivo = null;
@@ -149,6 +214,11 @@ function criarServicoEnvios({ config, repositorio }) {
         `${LIMITE_GLOBAL_DIA}/dia e o opt-out continuam valendo.` };
   }
 
+  // salvarConfiguracaoCampanha(dto)
+  // Recebe: DTO já validado (menu numerado e limites da pausa por
+  // SAIR). Devolve { ok, aviso } explicando o que passou a valer.
+  // Exemplo: salvar no cartão da campanha. Validação de campo mora
+  // no DTO; aqui só grava e salva — serviço não revalida formato.
   function salvarConfiguracaoCampanha(dto) {
     cfg().menuNumeradoAtivo = dto.menuAtivo;
     cfg().menuNumeradoTexto = dto.menuTexto;
@@ -164,6 +234,20 @@ function criarServicoEnvios({ config, repositorio }) {
         `com pelo menos ${dto.pausaMinimoEnvios} envios.` };
   }
 
+  // reservar(dto) — a função mais importante deste arquivo.
+  // Recebe: DTO com origem, referência (loja/lista), telefone e se
+  // é simulação. Devolve { permitido, item?, uso, motivo?, detalhe? }.
+  // Exemplo: workflow e promoção chamam ANTES de enviar; permitido
+  // false = pula/para com o motivo, sem enviar nada.
+  // Ordem das travas (da mais geral para a mais específica, para o
+  // motivo ser o mais útil): simulação não reserva; campanha
+  // pausada; fora da janela; opt-out; duplicado do dia; só então
+  // consome 1 do limite global (atômico no banco: duas execuções ao
+  // mesmo tempo não passam do teto) e cria o item 'pendente'.
+  // Se criar o item falhar depois de consumir, libera o limite no
+  // catch — reserva sem item viraria envio fantasma comendo o dia.
+  // Corrida de duplicado (outra execução criou antes) também libera
+  // e responde duplicado: idempotência é não enviar 2x, custe o que custar.
   // Reserva um envio real. Devolve { permitido, item, uso, motivo }.
   // Não permitido NÃO é erro de programa: é regra (limite, opt-out,
   // pausa, duplicado) — quem chama pula/para com o motivo nomeado.
@@ -247,6 +331,15 @@ function criarServicoEnvios({ config, repositorio }) {
     }
   }
 
+  // transicionar(id, para, motivo)
+  // Recebe: id do item, estado destino e motivo opcional. Devolve o
+  // item já no formato da tela. Exemplo: enviando antes do WAHA,
+  // aceito quando ele aceita, marcado depois de marcar a gestão.
+  // Repetir o mesmo estado devolve o item sem erro (idempotente:
+  // workflow que repete a chamada não quebra). Transição fora do
+  // mapa do domain é 409 — em especial, incerto não sai daqui, só
+  // por resolução manual. 'falhou' libera a reserva (não consome o
+  // dia); aceito/marcado carimbam enviadoEm uma única vez.
   // Transição validada da fila, com efeito no contador:
   // falhou libera a reserva; aceito/marcado/incerto mantêm o consumo.
   async function transicionar(id, para, motivo) {
@@ -276,6 +369,12 @@ function criarServicoEnvios({ config, repositorio }) {
     return filaSaidaDTO(atualizado);
   }
 
+  // resolverIncerto(id, resolucao)
+  // Recebe: id do item incerto e a resolução conferida pela dona.
+  // Devolve { ok, item, aviso }. Exemplo: ela confere no WhatsApp/
+  // gestão e marca confirmado enviado/marcado ou não enviado.
+  // Nunca dispara reenvio: resolver é só acertar o registro e o
+  // limite (não saiu = libera; saiu = mantém o consumo).
   // Resolução manual de incerto (conferência da dona): confirmado que
   // saiu (aceito/marcado, consumo mantido) ou que não saiu (falhou,
   // reserva liberada). Nunca dispara reenvio.
@@ -302,6 +401,10 @@ function criarServicoEnvios({ config, repositorio }) {
           'nenhum reenvio foi disparado.' };
   }
 
+  // listarFilaSaida(limite) — Recebe quantos itens no máximo.
+  // Devolve { itens, incertos, uso } para a tela, com os incertos
+  // separados porque são os que pedem ação manual. Erro de leitura
+  // vira lista vazia aqui (a tela mostra o resto), não quebra o painel.
   async function listarFilaSaida(limite = 100) {
     const itens = await repositorio.listarFila(limite).catch(() => []);
     return {
@@ -312,6 +415,9 @@ function criarServicoEnvios({ config, repositorio }) {
     };
   }
 
+  // listarOptoutsSaida() — Recebe: nada. Devolve { total, optouts }
+  // juntando a tabela central com quem só está no estado antigo,
+  // sem repetir chave. Exemplo: lista 'quem pediu SAIR' no painel.
   async function listarOptoutsSaida() {
     const registros = await repositorio.listarOptouts(200).catch(() => []);
     const vistos = new Set(registros.map((r) => r.chave));
@@ -325,6 +431,11 @@ function criarServicoEnvios({ config, repositorio }) {
     return { total: registros.length, optouts: registros.map(optoutSaidaDTO) };
   }
 
+  // marcarProtocolo(protocolo, campo, ator)
+  // Recebe: protocolo, 'orcamento' ou 'pedido' e quem marcou.
+  // Devolve { ok, protocolo, aviso } para o funil. Exemplo: botão
+  // no detalhe do funil. Confere que o protocolo existe nos
+  // contatos antes de gravar — marcação órfã poluiria o funil.
   async function marcarProtocolo(protocolo, campo, ator) {
     const existe = Object.values(estado().contatos || {})
       .some((c) => c.protocolo === protocolo);
@@ -341,6 +452,12 @@ function criarServicoEnvios({ config, repositorio }) {
         : `Protocolo ${protocolo} marcado como orçamento no funil.` };
   }
 
+  // decisaoEnvio() — Recebe: nada. Devolve a decisão completa num
+  // objeto só: uso do limite, janela e se está dentro, pausa por
+  // SAIR e podeEnviarReal (interruptor ligado, sem pausa, dentro da
+  // janela e com restante no dia). Exemplo: config interna que o
+  // workflow consulta antes de começar. Um lugar só decide; o n8n
+  // não reimplementa a regra (só espelha a janela por limitação dele).
   // Decisão completa para o workflow consultar (config interna):
   // interruptor, horário, pausa, limite restante do dia.
   async function decisaoEnvio() {
@@ -360,6 +477,16 @@ function criarServicoEnvios({ config, repositorio }) {
   }
 
 
+  // reconciliarResultado({ origem, referenciaId, referenciaNome,
+  // telefone, resultado }) — Recebe o resultado que o workflow
+  // registrou e devolve o item da fila acertado (ou null se nada a
+  // fazer). Exemplo: registrarExecucao chama para cada loja.
+  // Porquê existe: workflow novo já reservou (aqui é idempotente,
+  // não duplica); workflow antigo enviava sem reservar, então o
+  // item é criado no estado final e o limite é consumido agora —
+  // registro honesto do que já saiu, nunca fingir que não enviou.
+  // O mapa 'caminho' anda só por transições válidas; item já em
+  // estado final/incerto não anda (incerto continua pedindo a dona).
   // Reconcilia o resultado de uma execução do workflow com a fila.
   // Workflow novo já reservou/transicionou: aqui é idempotente.
   // Workflow antigo (sem reserva) que já enviou: cria o item no
@@ -425,4 +552,5 @@ function criarServicoEnvios({ config, repositorio }) {
   };
 }
 
+// Só a fábrica é exportada: limite/transições puros moram no domain.
 module.exports = { criarServicoEnvios };
