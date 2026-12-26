@@ -5,6 +5,27 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/).
 
 ## [Não publicado]
 
+### Documentado — comentários de estudo no domain (Lote 4) (25/12/2026)
+
+- Etapa 5 do plano aprovado pela Suelen, lote 4 (domain):
+  os 7 arquivos de `painel/api/lib/domain/` comentados em
+  português simples, um por vez — `telefones.js`, `datas.js`,
+  `textos.js`, `conversa.js`, `anexos.js`, `promocoes.js` e
+  `fila-envios.js`. No topo de cada um: para que serve, quem chama e
+  o que ele chama; em cada função: o que recebe, o que devolve e um
+  exemplo; dentro, o porquê das regras e cuidados (comparar sem o
+  nono dígito dos dois lados e testar as duas formas no
+  check-exists, janela de Recife com padrão seg–sáb 8h–18h e falha
+  fechada, SAIR oferecido sem duplicar e conferido primeiro, anexo
+  validado pela assinatura dos bytes com limite de 5 MB, lista de
+  promoções deduplicada sem o nono dígito, idempotência e limite
+  global de 15/dia na fila). Exemplos de telefone só com placeholder
+  `55DDD9XXXXXXXX` (dois exemplos antigos em formato real trocados).
+  Nenhuma lógica alterada: diff de cada arquivo só com linhas de
+  comentário (0 linhas de código removidas) e suíte completa verde
+  antes e depois, com o mesmo número de conferências (142).
+  Trabalho na branch `dev`, sem tocar na `main` nem na VPS.
+
 ### Documentado — comentários de estudo nos clientes (Lote 3) (25/12/2026)
 
 - Etapa 5 do plano aprovado pela Suelen, lote 3 (clientes):
