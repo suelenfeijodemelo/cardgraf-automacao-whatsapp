@@ -5,6 +5,24 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/).
 
 ## [Não publicado]
 
+### Documentado — comentários de estudo nos clientes (Lote 3) (25/12/2026)
+
+- Etapa 5 do plano aprovado pela Suelen, lote 3 (clientes):
+  os 4 arquivos de `painel/api/lib/clientes/` comentados em
+  português simples, um por vez — `cliente-waha.js`,
+  `cliente-gestao.js`, `cliente-n8n.js` e `cliente-brevo.js`. No
+  topo de cada um: para que serve, quem chama e o que ele chama;
+  em cada função: o que recebe, o que devolve e um exemplo; dentro,
+  o porquê das regras e cuidados (chave/token só no cabeçalho
+  interno e nunca no navegador, log ou erro; timeout por operação;
+  erro nomeado com código estável; falha fechada sem fingir envio;
+  nono dígito e destino resolvido pelo check-exists; cookie da
+  gestão como credencial em cache; QR como credencial). Nenhuma
+  lógica alterada: diff de cada arquivo só com linhas de comentário
+  adicionadas (0 removidas) e suíte completa verde antes e depois,
+  com o mesmo número de conferências (142). Trabalho na branch
+  `dev`, sem tocar na `main` nem na VPS.
+
 ### Documentado — comentários de estudo nos services (Lote 2) (25/12/2026)
 
 - Etapa 5 do plano aprovado pela Suelen, lote 2 (services):
